@@ -3,7 +3,9 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import './lib/firebase.js'; // Initialize Firebase Admin
 import geminiRoutes from './routes/geminiRoutes.js';
+import jobRoutes from './routes/jobRoutes.js';
 
 dotenv.config();
 
@@ -29,6 +31,7 @@ app.use('/api', limiter);
 app.use(express.json({ limit: '50mb' }));
 
 app.use('/api', geminiRoutes);
+app.use('/api/v1', jobRoutes);
 
 app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({ status: 'ok' });

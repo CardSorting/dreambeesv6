@@ -1,0 +1,102 @@
+import { useState, useRef, useCallback } from 'react';
+import { RecorderState } from '../types';
+import { trackError, trackAction } from '../utils/observability';
+
+interface UseAudioRecorderProps {
+    audioRef: React.RefObject<HTMLAudioElement>;
+    visualizerRef: React.RefObject<any>; // Using any for now as Ref type is in App
+    audioContextRef: React.MutableRefObject<AudioContext | null>;
+    sourceNodeRef: React.MutableRefObject<MediaElementAudioSourceNode | null>;
+    initAudioSystem: () => void;
+}
+
+export const useAudioRecorder = ({
+    audioRef,
+    visualizerRef,
+    audioContextRef,
+    sourceNodeRef,
+    initAudioSystem
+}: UseAudioRecorderProps) => {
+    const [recorderState, setRecorderState] = useState<RecorderState>(RecorderState.IDLE);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+
+    const startRecording = async () => {
+        if (!audioRef.current || !visualizerRef.current) return;
+        setRecorderState(RecorderState.RECORDING);
+        trackAction('startRecording');
+
+        try {
+            const canvas = visualizerRef.current.getCanvas();
+            if (!canvas) throw new Error("Canvas missing");
+
+            if (!audioContextRef.current) initAudioSystem();
+            const ctx = audioContextRef.current!;
+            if (ctx.state === 'suspended') await ctx.resume();
+
+            const dest = ctx.createMediaStreamDestination();
+            if (sourceNodeRef.current) sourceNodeRef.current.connect(dest);
+
+            const canvasStream = canvas.captureStream(30);
+            const audioTrack = dest.stream.getAudioTracks()[0];
+            if (audioTrack) canvasStream.addTrack(audioTrack);
+
+            // Prefer VP9, fallback to VP8 or H264 if needed
+            const options = { mimeType: 'video/webm;codecs=vp9' };
+            if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+                // Fallback
+                console.warn("VP9 not supported, falling back to default");
+                delete (options as any).mimeType;
+            }
+
+            const recorder = new MediaRecorder(canvasStream, options);
+            const chunks: Blob[] = [];
+            recorder.ondataavailable = (e) => {
+                if (e.data.size > 0) chunks.push(e.data);
+            };
+
+            recorder.onstop = () => {
+                const blob = new Blob(chunks, { type: 'video/webm' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `karaoke_genie_${Date.now()}.webm`;
+                a.click();
+
+                trackAction('recordingCompleted', { size: blob.size });
+                setRecorderState(RecorderState.COMPLETED);
+                setTimeout(() => setRecorderState(RecorderState.IDLE), 3000);
+            };
+
+            mediaRecorderRef.current = recorder;
+
+            // Reset audio to start
+            audioRef.current.currentTime = 0;
+            recorder.start();
+            audioRef.current.play();
+
+        } catch (err: any) {
+            console.error(err);
+            trackError('recordingError', err);
+            setErrorMsg("Recording Error: " + err.message);
+            setRecorderState(RecorderState.IDLE);
+        }
+    };
+
+    const finishRecording = useCallback(() => {
+        if (mediaRecorderRef.current?.state === 'recording') {
+            mediaRecorderRef.current.stop();
+            audioRef.current?.pause();
+            trackAction('finishRecording');
+        }
+    }, [audioRef]);
+
+    return {
+        recorderState,
+        setRecorderState, // Exposed if needed
+        startRecording,
+        finishRecording,
+        errorMsg,
+        setErrorMsg
+    };
+};

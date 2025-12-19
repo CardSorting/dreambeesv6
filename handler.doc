@@ -1,0 +1,191 @@
+Idempotent Cloud Run handler design
+Core idea
+
+Every request must carry an idempotency key (use your jobId).
+Cloud Run will:
+
+Create-or-return a Firestore doc at jobs/{jobId}
+
+If the doc already exists, return the existing state (never create duplicates)
+
+If it doesn’t exist, atomically create it (transaction), then return it
+
+Job states (minimal)
+
+created (server accepted job and issued config)
+
+rendering (client started)
+
+uploaded (client finished upload)
+
+failed (client reports failure)
+
+Cloud Run handler #1 (below) covers create-or-return.
+
+You’ll typically also add a second endpoint to update status (client calls it), but the “idempotent handler” you asked for is the first one.
+
+Request contract
+
+POST /v1/jobs
+
+Body:
+
+{
+  "jobId": "uuid-or-deterministic-id",
+  "userId": "optional",
+  "input": { "songUrl": "...", "lyrics": "..." }
+}
+
+
+Rules:
+
+jobId is required.
+
+If the same jobId is sent again, you get the same response (idempotent).
+
+Firestore doc shape (suggested)
+
+jobs/{jobId}:
+
+{
+  jobId: string,
+  status: "created" | "rendering" | "uploaded" | "failed",
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+  requestHash: string,     // optional: detect conflicting reuse of jobId
+  input: object,           // optional: store minimal input or a pointer
+  result: object | null,   // set later by client
+  error: { message, code } | null
+}
+
+Cloud Run handler (TypeScript, Express + Firebase Admin)
+import express from "express";
+import crypto from "crypto";
+import admin from "firebase-admin";
+
+admin.initializeApp();
+const db = admin.firestore();
+
+const app = express();
+app.use(express.json({ limit: "1mb" }));
+
+type CreateJobBody = {
+  jobId: string;
+  userId?: string;
+  input?: unknown;
+};
+
+function stableHash(obj: unknown) {
+  const json = JSON.stringify(obj ?? null);
+  return crypto.createHash("sha256").update(json).digest("hex");
+}
+
+/**
+ * Idempotent "create or return" job endpoint.
+ * - First request creates jobs/{jobId}
+ * - Retries return the same job record
+ * - Optional: detects conflicting reuse of jobId with different input
+ */
+app.post("/v1/jobs", async (req, res) => {
+  const body = req.body as CreateJobBody;
+
+  if (!body?.jobId || typeof body.jobId !== "string") {
+    return res.status(400).json({ error: "jobId is required" });
+  }
+
+  const jobId = body.jobId.trim();
+  const jobRef = db.collection("jobs").doc(jobId);
+
+  // Optional: hash the input so you can detect jobId reuse with different content
+  const requestHash = stableHash({ userId: body.userId ?? null, input: body.input ?? null });
+
+  try {
+    const result = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(jobRef);
+
+      if (snap.exists) {
+        const existing = snap.data() as any;
+
+        // Optional safety: prevent same jobId being used for different work
+        if (existing.requestHash && existing.requestHash !== requestHash) {
+          return {
+            kind: "conflict" as const,
+            existing,
+          };
+        }
+
+        return {
+          kind: "existing" as const,
+          job: existing,
+        };
+      }
+
+      const now = admin.firestore.FieldValue.serverTimestamp();
+
+      const job = {
+        jobId,
+        status: "created",
+        createdAt: now,
+        updatedAt: now,
+        userId: body.userId ?? null,
+        requestHash,
+        input: body.input ?? null,
+        result: null,
+        error: null,
+      };
+
+      tx.create(jobRef, job);
+
+      return {
+        kind: "created" as const,
+        job,
+      };
+    });
+
+    if (result.kind === "conflict") {
+      return res.status(409).json({
+        error: "jobId already exists with different input",
+        existing: result.existing,
+      });
+    }
+
+    // You might also return “client render instructions” here:
+    // e.g. upload path, config, allowed mime types, etc.
+    return res.status(200).json({
+      ok: true,
+      kind: result.kind,
+      job: result.job,
+    });
+  } catch (err: any) {
+    console.error("Create job failed:", err);
+    return res.status(500).json({ error: "internal_error" });
+  }
+});
+
+export default app;
+
+Why this is idempotent
+
+Firestore doc ID (jobId) is the single source of truth
+
+tx.create() guarantees only one creator wins
+
+Retries read the same doc and return it
+
+Practical notes for your “client renders” world
+
+The server doesn’t need to “run” the job — it needs to name it and record it.
+
+Idempotency key = jobId (generate on client once per render attempt)
+
+If the client retries the create call, it gets the same job doc back.
+
+If you want the full flow, the next endpoint is usually:
+
+POST /v1/jobs/:jobId/rendering (set status rendering)
+
+POST /v1/jobs/:jobId/complete (set result URLs + status uploaded)
+
+POST /v1/jobs/:jobId/fail (set status failed + error)
+
+All of those are naturally idempotent too (same write-over doc).
