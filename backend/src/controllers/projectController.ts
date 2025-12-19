@@ -2,13 +2,15 @@ import { Request, Response } from 'express';
 import { db } from '../lib/firebase.js';
 import admin from 'firebase-admin';
 import { getUserProfile } from '../services/profileService.js';
+import { sendSuccess, sendError } from '../utils/ApiResponse.js';
+import { AppError } from '../utils/AppError.js';
 
 export const createProject = async (req: Request, res: Response) => {
     try {
         const { userId, name, videoUrl, style, aspectRatio, duration, lrcContent, scenes } = req.body;
 
         if (!userId || !videoUrl) {
-            return res.status(400).json({ error: 'Missing required fields' });
+            throw AppError.badRequest('Missing required fields: userId and videoUrl');
         }
 
         // Fetch user profile for denormalization
@@ -19,7 +21,6 @@ export const createProject = async (req: Request, res: Response) => {
             username: userProfile.username,
             displayName: userProfile.displayName,
             avatarUrl: userProfile.avatarUrl,
-            // bio: userProfile.bio, // Optional, maybe keep it minimal
             createdAt: userProfile.createdAt
         } : {
             id: userId,
@@ -44,9 +45,8 @@ export const createProject = async (req: Request, res: Response) => {
                 duration: duration || 0
             },
             scenes: scenes || [],
-            lyrics: [], // We rely on parsing lrcContent on read, or we could parse here. For now, empty array as placeholder or let service handle it.
-            // Actually, let's keep it empty and let the service parse from assets.lrcContent to ensure single source of truth.
-            user: userStub, // Denormalized User Data
+            lyrics: [],
+            user: userStub,
             viewCount: 0,
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
             updatedAt: admin.firestore.FieldValue.serverTimestamp()
@@ -54,10 +54,10 @@ export const createProject = async (req: Request, res: Response) => {
 
         const docRef = await db.collection('projects').add(newProject);
 
-        res.status(201).json({ id: docRef.id, ...newProject });
+        sendSuccess(res, { id: docRef.id, ...newProject }, 201);
 
     } catch (error: any) {
         console.error('Error creating project:', error);
-        res.status(500).json({ error: error.message });
+        sendError(res, error.errorCode || 'PROJECT_CREATION_FAILED', error.message, error.statusCode || 500);
     }
 };

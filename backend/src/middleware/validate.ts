@@ -1,20 +1,18 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodSchema, ZodError } from 'zod';
+import { sendError } from '../utils/ApiResponse.js';
 
 export const validate = (schema: ZodSchema) => (req: Request, res: Response, next: NextFunction) => {
     try {
-        schema.parse(req.body);
+        req.body = schema.parse(req.body); // Update body with parsed/transformed data
         next();
     } catch (error) {
         if (error instanceof ZodError) {
-            return res.status(400).json({
-                error: 'Validation failed',
-                details: error.issues.map((e) => ({
-                    path: e.path.join('.'),
-                    message: e.message
-                }))
-            });
+            const message = error.issues
+                .map((e) => `${e.path.join('.')}: ${e.message}`)
+                .join(', ');
+            return sendError(res, 'VALIDATION_FAILED', message, 400);
         }
-        return res.status(500).json({ error: 'Internal Server Error' });
+        next(error);
     }
 };

@@ -12,6 +12,8 @@ import profileRoutes from './routes/profileRoutes.js';
 import feedRoutes from './routes/feedRoutes.js';
 import projectRoutes from './routes/projectRoutes.js';
 import * as paymentController from './controllers/paymentController.js';
+import { sendSuccess, sendError } from './utils/ApiResponse.js';
+import { AppError } from './utils/AppError.js';
 
 import { requestLogger } from './middleware/requestLogger.js';
 
@@ -83,7 +85,8 @@ app.use('/api', limiter);
 // Stripe Webhook - Must be before express.json()
 app.post('/api/v1/payment/webhook', express.raw({ type: 'application/json' }), paymentController.handleWebhook);
 
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({ limit: '100mb' }));
+app.use(express.urlencoded({ limit: '100mb', extended: true }));
 
 app.use('/api/v1', geminiRoutes);
 app.use('/api/v1', jobRoutes);
@@ -102,31 +105,38 @@ app.post('/api/v1/upload-media', async (req: Request, res: Response) => {
     const base64Data = videoBase64 || audioBase64;
 
     if (!base64Data) {
-      res.status(400).json({ error: 'Missing base64 data (videoBase64 or audioBase64)' });
-      return;
+      throw AppError.badRequest('Missing base64 data (videoBase64 or audioBase64)');
     }
-    // Expected mimeType e.g. "video/webm" or "audio/mp3"
+
     const type = mimeType || 'application/octet-stream';
     const folder = type.startsWith('audio') ? 'audio' : 'videos';
 
-    // Upload to B2 folder based on type
     const publicUrl = await uploadFileToStorage(base64Data, type, folder);
-
-    res.json({ url: publicUrl });
+    sendSuccess(res, { url: publicUrl });
   } catch (error: any) {
     console.error('Media upload failed:', error);
-    res.status(500).json({ error: 'Failed to upload media', details: error.message });
+    sendError(res, error.errorCode || 'UPLOAD_FAILED', error.message, error.statusCode || 500);
   }
 });
 
 // Central Error Handler
-app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
-  console.error(err.stack);
-  res.status(500).json({
-    error: 'Something went wrong!',
-    message: process.env.NODE_ENV === 'development' ? err.message : undefined
+const errorHandler = (err: any, req: Request, res: Response, next: NextFunction) => {
+  const statusCode = err.statusCode || 500;
+  const errorCode = err.errorCode || 'INTERNAL_SERVER_ERROR';
+  const message = err.isOperational || process.env.NODE_ENV === 'development' ? err.message : 'Internal Server Error';
+
+  if (statusCode === 500) {
+    console.error('CRITICAL ERROR:', err);
+  }
+
+  res.status(statusCode).json({
+    success: false,
+    error: errorCode,
+    message
   });
-});
+};
+
+app.use(errorHandler);
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);

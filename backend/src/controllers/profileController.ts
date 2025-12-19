@@ -1,28 +1,27 @@
 import { Request, Response } from 'express';
 import * as profileService from '../services/profileService.js';
+import { sendSuccess, sendError } from '../utils/ApiResponse.js';
 
 export const getProfile = async (req: Request, res: Response) => {
     try {
         const { userId } = req.params;
         const profile = await profileService.getUserProfile(userId);
-        res.json(profile);
+        sendSuccess(res, profile);
     } catch (error: any) {
         console.error(`Error fetching profile for ${req.params.userId}:`, error);
-        res.status(500).json({ error: error.message });
+        sendError(res, error.errorCode || 'PROFILE_FETCH_FAILED', error.message);
     }
 };
-
 
 export const updateProfile = async (req: Request, res: Response) => {
     try {
         const { userId } = req.params;
         const data = req.body;
-        // In a real app, verify req.user.uid === userId
         const updatedProfile = await profileService.updateUserProfile(userId, data);
-        res.json(updatedProfile);
+        sendSuccess(res, updatedProfile);
     } catch (error: any) {
         console.error('Error updating profile:', error);
-        res.status(500).json({ error: error.message });
+        sendError(res, error.errorCode || 'PROFILE_UPDATE_FAILED', error.message);
     }
 };
 
@@ -30,10 +29,10 @@ export const getUserVideos = async (req: Request, res: Response) => {
     try {
         const { userId } = req.params;
         const videos = await profileService.getUserVideos(userId);
-        res.json(videos);
+        sendSuccess(res, videos);
     } catch (error: any) {
         console.error('Error fetching user videos:', error);
-        res.status(500).json({ error: error.message });
+        sendError(res, error.errorCode || 'VIDEOS_FETCH_FAILED', error.message);
     }
 };
 
@@ -41,10 +40,10 @@ export const getBookmarkedVideos = async (req: Request, res: Response) => {
     try {
         const { userId } = req.params;
         const videos = await profileService.getBookmarkedVideos(userId);
-        res.json(videos);
+        sendSuccess(res, videos);
     } catch (error: any) {
         console.error('Error fetching bookmarks:', error);
-        res.status(500).json({ error: error.message });
+        sendError(res, error.errorCode || 'BOOKMARKS_FETCH_FAILED', error.message);
     }
 };
 
@@ -52,14 +51,11 @@ export const toggleBookmark = async (req: Request, res: Response) => {
     try {
         const { userId } = req.params;
         const { videoId } = req.body;
-
-        // In a real app, strict auth check: req.user.uid === userId
-
         const result = await profileService.toggleBookmark(userId, videoId);
-        res.json(result);
+        sendSuccess(res, result);
     } catch (error: any) {
         console.error('Error toggling bookmark:', error);
-        res.status(500).json({ error: error.message });
+        sendError(res, error.errorCode || 'BOOKMARK_TOGGLE_FAILED', error.message);
     }
 };
 

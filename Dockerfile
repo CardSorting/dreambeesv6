@@ -14,7 +14,7 @@ FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
 RUN printf "server {\n\
     listen 8080;\n\
-    client_max_body_size 50M;\n\
+    client_max_body_size 100M;\n\
     location /api/v1/ {\n\
     resolver 8.8.8.8;\n\
     proxy_pass https://dreambees-backend-142624787797.us-central1.run.app/api/v1/;\n\
@@ -23,6 +23,9 @@ RUN printf "server {\n\
     proxy_set_header X-Real-IP \$remote_addr;\n\
     proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;\n\
     proxy_set_header X-Request-ID \$request_id;\n\
+    proxy_read_timeout 300;\n\
+    proxy_connect_timeout 300;\n\
+    proxy_send_timeout 300;\n\
     }\n\
     location / {\n\
     root /usr/share/nginx/html;\n\

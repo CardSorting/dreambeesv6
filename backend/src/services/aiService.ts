@@ -1,0 +1,104 @@
+import { GoogleGenAI } from "@google/genai";
+import { STYLE_CINEMATOGRAPHY } from '../config/styles.js';
+import { uploadFileToStorage } from '../lib/storage.js';
+import { AppError } from '../utils/AppError.js';
+import { logger } from '../lib/logger.js';
+
+class AiService {
+    private ai: any;
+
+    constructor() {
+        const apiKey = process.env.API_KEY;
+        if (!apiKey) {
+            throw new Error("API Key not found in environment variables");
+        }
+        this.ai = new GoogleGenAI({ apiKey });
+    }
+
+    private async fetchAudioAsBase64(url: string): Promise<string> {
+        try {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`Failed to fetch audio: ${response.statusText}`);
+            const buffer = await response.arrayBuffer();
+            return Buffer.from(buffer).toString('base64');
+        } catch (error: any) {
+            throw AppError.badRequest(`Audio fetch failed: ${error.message}`);
+        }
+    }
+
+    async generateImage(prompt: string, requestId?: string) {
+        const response = await this.ai.models.generateContent({
+            model: 'gemini-3-pro-image-preview',
+            contents: `Generate a music video shot. Style: ${prompt}. Cinematic composition, 8k, detailed.`
+        });
+
+        for (const part of response.candidates?.[0]?.content?.parts || []) {
+            if (part.inlineData?.data) {
+                const base64Data = part.inlineData.data;
+                try {
+                    if (process.env.B2_BUCKET) {
+                        return await uploadFileToStorage(base64Data, 'image/png');
+                    }
+                } catch (e) {
+                    logger.error("Storage upload failed, falling back to data URI", { requestId, error: e });
+                }
+                return `data:image/png;base64,${base64Data}`;
+            }
+        }
+        throw new AppError("No image generated", 500, "GEMINI_NO_CONTENT");
+    }
+
+    async generateLrc(audioBase64: string | null, audioUrl: string | null, mimeType: string, songDuration?: number) {
+        const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
+        if (!data) throw AppError.badRequest("Audio data is required");
+
+        const response = await this.ai.models.generateContent({
+            model: 'gemini-3-flash-preview',
+            contents: [
+                { text: `Transcribe lyrics and format as LRC [mm:ss.xx]. Return ONLY the LRC content.` },
+                {
+                    inlineData: {
+                        mimeType: mimeType || 'audio/mp3',
+                        data: data
+                    }
+                }
+            ]
+        });
+
+        let text = response.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        return text.replace(/```lrc/g, '').replace(/```/g, '').trim();
+    }
+
+    async generateStoryboard(audioBase64: string | null, audioUrl: string | null, mimeType: string, style: string, genre: string) {
+        const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
+        if (!data) throw AppError.badRequest("Audio is required");
+
+        const styleConfig = STYLE_CINEMATOGRAPHY[style] || STYLE_CINEMATOGRAPHY["Cinematic"];
+
+        const response = await this.ai.models.generateContent({
+            model: 'gemini-3-flash-preview',
+            contents: [
+                { text: `DIRECTOR PROMPT: Style=${style}, Genre=${genre}, Specs=${styleConfig}. Return JSON array of scenes with fields: time (number), description (string), prompt (string).` },
+                {
+                    inlineData: {
+                        mimeType: mimeType || 'audio/mp3',
+                        data: data
+                    }
+                }
+            ],
+            config: {
+                responseMimeType: "application/json"
+            }
+        });
+
+        try {
+            const text = response.candidates?.[0]?.content?.parts?.[0]?.text;
+            return JSON.parse(text || "[]");
+        } catch (e) {
+            logger.error("Failed to parse storyboard JSON", { error: e });
+            return [];
+        }
+    }
+}
+
+export const aiService = new AiService();

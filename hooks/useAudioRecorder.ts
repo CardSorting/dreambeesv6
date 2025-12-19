@@ -3,6 +3,7 @@ import { RecorderState, Scene } from '../types';
 import { trackError, trackAction } from '../utils/observability';
 
 import { useAuth } from './useAuth';
+import { mediaService } from '../services/data/mediaService';
 
 interface UseAudioRecorderProps {
     audioRef: React.RefObject<HTMLAudioElement>;
@@ -83,8 +84,6 @@ export const useAudioRecorder = ({
                 // 2. Upload and Persist
                 if (user?.uid && projectData) {
                     try {
-                        const token = await user.getIdToken();
-
                         // Convert blob to base64
                         const reader = new FileReader();
                         reader.readAsDataURL(blob);
@@ -94,43 +93,21 @@ export const useAudioRecorder = ({
 
                             try {
                                 // Upload Video
-                                const uploadRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'}/upload-media`, {
-                                    method: 'POST',
-                                    headers: {
-                                        'Content-Type': 'application/json',
-                                        'Authorization': `Bearer ${token}`
-                                    },
-                                    body: JSON.stringify({
-                                        videoBase64: base64data,
-                                        mimeType: 'video/webm'
-                                    })
-                                });
-
-                                if (!uploadRes.ok) throw new Error('Video upload failed');
-                                const { url: videoUrl } = await uploadRes.json();
+                                const videoUrl = await mediaService.uploadMedia(base64data, 'video/webm');
 
                                 // Create Project
-                                const projectRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'}/projects`, {
-                                    method: 'POST',
-                                    headers: {
-                                        'Content-Type': 'application/json',
-                                        'Authorization': `Bearer ${token}`
-                                    },
-                                    body: JSON.stringify({
-                                        userId: user.uid,
-                                        name: `Video ${new Date().toLocaleDateString()}`,
-                                        videoUrl,
-                                        style: projectData.style,
-                                        aspectRatio: projectData.aspectRatio,
-                                        duration: projectData.duration,
-                                        lrcContent: projectData.lrcContent,
-                                        scenes: projectData.scenes
-                                    })
+                                const project = await mediaService.createProject({
+                                    userId: user.uid,
+                                    name: `Video ${new Date().toLocaleDateString()}`,
+                                    videoUrl,
+                                    style: projectData.style,
+                                    aspectRatio: projectData.aspectRatio,
+                                    duration: projectData.duration,
+                                    lrcContent: projectData.lrcContent,
+                                    scenes: projectData.scenes
                                 });
 
-                                if (!projectRes.ok) throw new Error('Project creation failed');
-                                const project = await projectRes.json();
-                                trackAction('projectSaved', { projectId: project.id });
+                                trackAction('projectSaved', { projectId: (project as any).id });
 
                             } catch (e: any) {
                                 console.error('Failed to save project:', e);
