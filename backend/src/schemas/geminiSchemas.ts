@@ -16,7 +16,7 @@ const cleanUrl = z.preprocess(
 );
 
 const cleanNumber = z.preprocess(
-    (val) => (val === null || val === "" ? undefined : Number(val)),
+    (val) => (val === null || val === "" || val === undefined ? undefined : Number(val)),
     z.number().positive().optional()
 );
 

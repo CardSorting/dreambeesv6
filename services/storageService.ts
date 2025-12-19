@@ -1,4 +1,4 @@
-const API_BASE_URL = '/api'; // Proxied by Vite
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
 /**
  * Uploads a video blob to the backend, which stores it in Backblaze B2.

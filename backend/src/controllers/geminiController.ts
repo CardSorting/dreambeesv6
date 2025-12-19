@@ -35,12 +35,16 @@ export const generateImage = async (req: RequestWithId, res: Response) => {
                 try {
                     // Check if B2 is configured (using B2_BUCKET from .env)
                     if (process.env.B2_BUCKET) {
+                        logger.info(`Attempting B2 upload to bucket: ${process.env.B2_BUCKET}`);
                         const imageUrl = await uploadFileToStorage(base64Data, 'image/png');
                         logger.info('Image generated and uploaded', { requestId, data: { imageUrl } });
                         return res.json({ imageUrl });
+                    } else {
+                        logger.warn("B2_BUCKET is not set, skipping upload");
                     }
-                } catch (storageError) {
-                    logger.warn("Storage upload failed, falling back to base64", { requestId, error: storageError });
+                } catch (storageError: any) {
+                    logger.error("Storage upload CRITICAL FAILURE: " + storageError.message, { requestId, error: storageError });
+                    // Continue to fallback, but now we have logs
                 }
 
                 return res.json({ imageUrl: `data:image/png;base64,${base64Data}` });

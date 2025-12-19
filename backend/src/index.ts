@@ -10,7 +10,26 @@ import jobRoutes from './routes/jobRoutes.js';
 
 import { requestLogger } from './middleware/requestLogger.js';
 
-dotenv.config();
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+// Resolve .env path relative to this file to ensure it loads even if CWD is different
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const envPath = path.resolve(__dirname, '../.env');
+
+dotenv.config({ path: envPath });
+
+// Fallback: if B2_BUCKET is still missing, try default .env in CWD
+if (!process.env.B2_BUCKET) {
+  dotenv.config();
+}
+
+console.log("--- Server Configuration Check ---");
+console.log(`B2_BUCKET: ${process.env.B2_BUCKET ? '✅ Found' : '❌ Missing'}`);
+console.log(`B2_ENDPOINT: ${process.env.B2_ENDPOINT ? '✅ Found' : '❌ Missing'}`);
+console.log(`B2_KEY_ID: ${process.env.B2_KEY_ID ? '✅ Found' : '❌ Missing'}`);
+console.log("----------------------------------");
 
 const app: Express = express();
 const PORT = process.env.PORT || 3000;
