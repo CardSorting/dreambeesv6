@@ -27,9 +27,12 @@ export const useProjectSave = () => {
 
         try {
             // 1. Upload Video
+            console.log('[useProjectSave] Uploading video to storage...');
             const videoUrl = await storageService.uploadFile(blob, mimeType, 'videos');
+            console.log('[useProjectSave] Video uploaded successfully:', videoUrl);
 
             // 2. Create Project
+            console.log('[useProjectSave] Creating project record in backend...');
             const project = await mediaService.createProject({
                 userId,
                 name: `Video ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}`,
@@ -40,12 +43,13 @@ export const useProjectSave = () => {
                 lrcContent: projectData.lrcContent,
                 scenes: projectData.scenes
             });
+            console.log('[useProjectSave] Project record created:', (project as any).id);
 
             trackAction('projectSaved', { projectId: (project as any).id });
             return project;
 
         } catch (err: any) {
-            console.error('Project save failed:', err);
+            console.error('[useProjectSave] Project save failed:', err);
             setSaveError(err.message || 'Failed to save project');
             trackError('projectSaveFailed', err);
             throw err;

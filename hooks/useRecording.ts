@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { trackError, trackAction } from '../utils/observability';
 
 export enum RecordingState {
@@ -17,6 +17,16 @@ export const useRecording = ({ onStop, onError }: UseRecordingProps = {}) => {
     const [recordingState, setRecordingState] = useState<RecordingState>(RecordingState.IDLE);
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
+
+    // Use refs for callbacks to avoid stale closures in the MediaRecorder event listeners
+    const onStopRef = useRef(onStop);
+    const onErrorRef = useRef(onError);
+
+    // Update refs whenever props change
+    useEffect(() => {
+        onStopRef.current = onStop;
+        onErrorRef.current = onError;
+    }, [onStop, onError]);
 
     const startRecording = useCallback((stream: MediaStream, mimeType: string = 'video/webm;codecs=vp9') => {
         try {
@@ -49,13 +59,21 @@ export const useRecording = ({ onStop, onError }: UseRecordingProps = {}) => {
                 const blob = new Blob(chunksRef.current, { type: options.mimeType || 'video/webm' });
                 console.log('Final Blob size:', blob.size);
                 setRecordingState(RecordingState.STOPPED);
-                if (onStop) onStop(blob);
+
+                // Call the latest onStop callback from ref
+                if (onStopRef.current) {
+                    onStopRef.current(blob);
+                }
             };
 
             recorder.onerror = (e: any) => {
                 const error = new Error(e.error?.message || 'MediaRecorder error');
                 setRecordingState(RecordingState.IDLE);
-                if (onError) onError(error);
+
+                // Call the latest onError callback from ref
+                if (onErrorRef.current) {
+                    onErrorRef.current(error);
+                }
                 trackError('recordingError', error);
             };
 
@@ -70,10 +88,10 @@ export const useRecording = ({ onStop, onError }: UseRecordingProps = {}) => {
         } catch (err: any) {
             console.error('Failed to start recording:', err);
             setRecordingState(RecordingState.IDLE);
-            if (onError) onError(err);
+            if (onErrorRef.current) onErrorRef.current(err);
             trackError('startRecordingException', err);
         }
-    }, [onStop, onError]);
+    }, []); // Empty dependency array because we use refs for everything that changes
 
     const stopRecording = useCallback(() => {
         if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {

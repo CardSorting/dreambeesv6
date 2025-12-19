@@ -37,16 +37,20 @@ export const storageService = {
      */
     uploadFile: async (blob: Blob | File, mimeType: string, folder: string = 'videos'): Promise<string> => {
         // 1. Get signed URL
+        console.log(`[storageService] Requesting upload URL for ${mimeType} in ${folder}`);
         const uploadInfo = await storageService.getUploadUrl(mimeType, folder);
 
         if (!uploadInfo.uploadUrl || !uploadInfo.publicUrl) {
+            console.error('[storageService] Failed to get upload info', uploadInfo);
             throw new Error('Failed to get upload URL information from server');
         }
 
         // 2. Upload to storage
+        console.log(`[storageService] Uploading to signed URL: ${uploadInfo.uploadUrl}`);
         await storageService.uploadToSignedUrl(uploadInfo.uploadUrl, blob, mimeType);
 
         // 3. Return the public URL
+        console.log(`[storageService] Upload complete. Public URL: ${uploadInfo.publicUrl}`);
         return uploadInfo.publicUrl;
     }
 };

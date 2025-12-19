@@ -49,7 +49,7 @@ export const useAudioRecorder = ({
     const { saveProject, isSaving, saveError } = useProjectSave();
 
     const handleRecordingStop = async (blob: Blob) => {
-        console.log('handleRecordingStop called. Blob size:', blob.size);
+        console.log('[useAudioRecorder] handleRecordingStop called. Blob size:', blob.size);
         setUiState(RecorderState.PROCESSING);
 
         // 1. Download Backup (keep existing behavior)
@@ -59,19 +59,24 @@ export const useAudioRecorder = ({
             a.href = url;
             a.download = `dreambees_${Date.now()}.webm`;
             a.click();
+            console.log('[useAudioRecorder] Local backup initiated');
         } catch (e) {
-            console.warn("Failed to download local backup", e);
+            console.warn("[useAudioRecorder] Failed to download local backup", e);
         }
 
-        console.log('Checking upload conditions:', {
+        console.log('[useAudioRecorder] Checking upload conditions:', {
             hasUser: !!user?.uid,
             userId: user?.uid,
-            hasProjectData: !!projectData
+            hasProjectData: !!projectData,
+            projectDataDetails: projectData ? {
+                duration: projectData.duration,
+                scenesCount: projectData.scenes?.length
+            } : 'missing'
         });
 
         // 2. Upload & Save
         if (user?.uid && projectData) {
-            console.log('Starting upload flow...');
+            console.log('[useAudioRecorder] Starting upload flow...');
             try {
                 await saveProject({
                     userId: user.uid,
@@ -79,16 +84,19 @@ export const useAudioRecorder = ({
                     mimeType: blob.type,
                     projectData
                 });
-                console.log('Upload flow completed successfully');
+                console.log('[useAudioRecorder] Upload flow completed successfully');
                 setUiState(RecorderState.COMPLETED);
                 setTimeout(() => setUiState(RecorderState.IDLE), 3000);
             } catch (e: any) {
-                console.error('Upload failed in handleRecordingStop:', e);
+                console.error('[useAudioRecorder] Upload failed in handleRecordingStop:', e);
                 setErrorMsg("Video saved locally, but upload failed: " + e.message);
                 setUiState(RecorderState.IDLE);
             }
         } else {
-            console.warn('Skipping upload: Missing user or projectData');
+            console.warn('[useAudioRecorder] Skipping upload: Missing user or projectData details', {
+                userMissing: !user?.uid,
+                dataMissing: !projectData
+            });
             // If no user/project data, just finish
             setUiState(RecorderState.COMPLETED);
             setTimeout(() => setUiState(RecorderState.IDLE), 3000);
