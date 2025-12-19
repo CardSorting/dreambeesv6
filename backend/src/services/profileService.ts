@@ -5,8 +5,23 @@ import { fetchUserVideosQuery, fetchVideosByIds } from '../repositories/videoRep
 import { mapDocumentToVideo, FeedVideo } from '../mappers/videoMapper.js';
 
 export const getUserProfile = async (userId: string) => {
-    return fetchUserProfile(userId);
+    const profile = await fetchUserProfile(userId);
+    if (!profile) {
+        // Return a default stub for users who have no profile document yet
+        // This avoids "Artist not found" errors in the UI
+        return {
+            id: userId,
+            username: `artist_${userId.substring(0, 5)}`,
+            displayName: 'Dream Artist',
+            avatarUrl: null,
+            bio: 'Creative soul on DreamBees',
+            createdAt: Date.now(),
+            isStub: true
+        };
+    }
+    return profile;
 };
+
 
 export const updateUserProfile = async (userId: string, data: any) => {
     return updateUserDoc(userId, data);

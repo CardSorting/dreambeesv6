@@ -7,6 +7,8 @@ import {
     signOut
 } from 'firebase/auth';
 import { auth } from '../lib/firebase';
+import { updateUserProfile } from '../services/data/dataService';
+
 
 export function useAuth() {
     const [user, setUser] = useState<User | null>(null);
@@ -24,12 +26,27 @@ export function useAuth() {
     const signInWithGoogle = async () => {
         const provider = new GoogleAuthProvider();
         try {
-            await signInWithPopup(auth, provider);
+            const result = await signInWithPopup(auth, provider);
+            const user = result.user;
+
+            // Sync profile to backend after login
+            try {
+                await updateUserProfile(user.uid, {
+                    displayName: user.displayName || 'Sweet Artist',
+                    username: user.email?.split('@')[0] || user.uid.slice(0, 8),
+                    avatarUrl: user.photoURL || undefined,
+                });
+            } catch (syncError) {
+                console.warn("Profile sync failed, but user is logged in", syncError);
+                // We don't throw here to avoid blocking the user if the backend has issues
+            }
+
         } catch (error) {
             console.error("Error signing in with Google", error);
             throw error;
         }
     };
+
 
     const logout = async () => {
         try {
