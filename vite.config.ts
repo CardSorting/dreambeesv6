@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
         '/api': 'http://localhost:3001'
       },
       headers: {
-        'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+        'Cross-Origin-Opener-Policy': 'unsafe-none',
       },
     },
     plugins: [react()],

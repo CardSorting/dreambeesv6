@@ -1,6 +1,8 @@
 # Build stage
 FROM node:20-slim AS build
 WORKDIR /app
+ARG VITE_API_URL
+ENV VITE_API_URL=$VITE_API_URL
 COPY package*.json ./
 RUN npm ci
 COPY . .
@@ -15,7 +17,7 @@ RUN printf "server {\n\
     root /usr/share/nginx/html;\n\
     index index.html;\n\
     try_files \$uri \$uri/ /index.html;\n\
-    add_header Cross-Origin-Opener-Policy same-origin-allow-popups;\n\
+    add_header Cross-Origin-Opener-Policy unsafe-none;\n\
     }\n\
     }\n" > /etc/nginx/conf.d/default.conf
 
