@@ -9,6 +9,7 @@ interface FeedProps {
     loading?: boolean;
     initialVideoId?: string | null;
     onUserClick: (userId: string) => void;
+    onAuthRequired?: () => void;
     onBack?: () => void;
     loadMore?: () => void;
     hasMore?: boolean;
@@ -19,6 +20,7 @@ const Feed: React.FC<FeedProps> = ({
     loading,
     initialVideoId,
     onUserClick,
+    onAuthRequired,
     onBack,
     loadMore,
     hasMore
@@ -150,6 +152,7 @@ const Feed: React.FC<FeedProps> = ({
                                     video={video}
                                     isActive={index === activeIndex}
                                     onUserClick={onUserClick}
+                                    onAuthRequired={onAuthRequired}
                                 />
                             ) : (
                                 <VideoSkeleton />

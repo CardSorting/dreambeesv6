@@ -9,9 +9,10 @@ interface VideoCardProps {
     video: KaraokeVideo;
     isActive: boolean;
     onUserClick: (userId: string) => void;
+    onAuthRequired?: () => void;
 }
 
-const VideoCard: React.FC<VideoCardProps> = ({ video, isActive, onUserClick }) => {
+const VideoCard: React.FC<VideoCardProps> = ({ video, isActive, onUserClick, onAuthRequired }) => {
     // Modular hooks
     const { currentTime, progress } = useVideoPlayback(video, isActive);
     const {
@@ -20,7 +21,7 @@ const VideoCard: React.FC<VideoCardProps> = ({ video, isActive, onUserClick }) =
         handleShare,
         showShareToast,
         hasCountedView
-    } = useVideoActions(video, isActive);
+    } = useVideoActions(video, isActive, onAuthRequired);
 
     // Find current lyric
     const currentLyricIndex = video.lyrics.findIndex((l, i) => {

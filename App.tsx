@@ -78,7 +78,9 @@ const AppContent: React.FC = () => {
     };
 
     const handleNavigate = (view: AppView) => {
-        if (view === 'profile' && !user) {
+        const protectedViews: AppView[] = ['profile', 'create', 'pricing', 'discovery'];
+
+        if (protectedViews.includes(view) && !user) {
             handleAuthRequired();
             return;
         }
@@ -91,9 +93,21 @@ const AppContent: React.FC = () => {
     };
 
     const handleUserClick = (userId: string) => {
+        if (!user) {
+            handleAuthRequired();
+            return;
+        }
         setProfileUserId(userId);
         setCurrentView('profile');
     };
+
+    // Protect routes when user logs out
+    useEffect(() => {
+        const protectedViews: (AppView | 'user_feed')[] = ['profile', 'create', 'pricing', 'discovery'];
+        if (!authLoading && !user && protectedViews.includes(currentView)) {
+            setCurrentView('feed');
+        }
+    }, [user, currentView, authLoading]);
 
     const handleBackFromProfile = () => {
         setCurrentView('feed');
@@ -171,35 +185,32 @@ const AppContent: React.FC = () => {
                             videos={mainFeed.videos}
                             loading={mainFeed.loading}
                             onUserClick={handleUserClick}
+                            onAuthRequired={handleAuthRequired}
                             loadMore={mainFeed.loadMore}
                             hasMore={mainFeed.hasMore}
                         />
                     </div>
                 )}
 
-                {currentView === 'create' && (
+                {currentView === 'create' && user && (
                     <div className="h-full w-full animate-fade-in overflow-y-auto">
-                        {!user ? (
-                            <AuthView onSignIn={signInWithGoogle} />
-                        ) : (
-                            <CreationWizard
-                                onAudioUpload={handleAudioUpload}
-                                processingStatus={processingStatus}
-                                processingError={combinedError}
-                                onResetProcessing={() => {
-                                    setCurrentStep('upload');
-                                    setProcessingError(null);
-                                    setRecorderError(null);
-                                }}
-                                audioRef={audioRef}
-                                visualizerRef={visualizerRef}
-                                analyser={analyser}
-                                togglePlay={togglePlay}
-                                onReanalyze={() => audioFile && startProcessing(audioFile)}
-                                recorderState={recorderState}
-                                startRecording={startRecording}
-                            />
-                        )}
+                        <CreationWizard
+                            onAudioUpload={handleAudioUpload}
+                            processingStatus={processingStatus}
+                            processingError={combinedError}
+                            onResetProcessing={() => {
+                                setCurrentStep('upload');
+                                setProcessingError(null);
+                                setRecorderError(null);
+                            }}
+                            audioRef={audioRef}
+                            visualizerRef={visualizerRef}
+                            analyser={analyser}
+                            togglePlay={togglePlay}
+                            onReanalyze={() => audioFile && startProcessing(audioFile)}
+                            recorderState={recorderState}
+                            startRecording={startRecording}
+                        />
                     </div>
                 )}
 
@@ -209,6 +220,7 @@ const AppContent: React.FC = () => {
                             videos={staticVideos}
                             initialVideoId={initialVideoId}
                             onUserClick={handleUserClick}
+                            onAuthRequired={handleAuthRequired}
                             onBack={() => setCurrentView('discovery')}
                         />
                     </div>

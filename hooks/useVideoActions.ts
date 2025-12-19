@@ -8,7 +8,7 @@ import {
 } from '../services/data/dataService';
 import { KaraokeVideo } from '../types';
 
-export const useVideoActions = (video: KaraokeVideo, isActive: boolean) => {
+export const useVideoActions = (video: KaraokeVideo, isActive: boolean, onAuthRequired?: () => void) => {
     const { user: currentUser } = useAuth();
     const [bookmarked, setBookmarked] = useState(false);
     const [hasCountedView, setHasCountedView] = useState(false);
@@ -41,7 +41,11 @@ export const useVideoActions = (video: KaraokeVideo, isActive: boolean) => {
 
     const toggleBookmark = useCallback(async (e?: React.MouseEvent) => {
         e?.stopPropagation();
-        if (!currentUser) return; // Hook caller should handle auth prompt if needed
+
+        if (!currentUser) {
+            onAuthRequired?.();
+            return;
+        }
 
         try {
             if (bookmarked) {
@@ -54,7 +58,7 @@ export const useVideoActions = (video: KaraokeVideo, isActive: boolean) => {
         } catch (error) {
             console.error("Bookmark toggle failed", error);
         }
-    }, [currentUser, video.id, bookmarked]);
+    }, [currentUser, video.id, bookmarked, onAuthRequired]);
 
     const handleShare = useCallback(async (e?: React.MouseEvent) => {
         e?.stopPropagation();
