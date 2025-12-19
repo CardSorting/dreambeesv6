@@ -5,6 +5,7 @@ import { useProjectSave } from './useProjectSave';
 import { useAuth } from './useAuth';
 import { Scene } from '../types';
 
+
 interface UseAudioRecorderProps {
     audioRef: React.RefObject<HTMLAudioElement>;
     visualizerRef: React.RefObject<any>;
@@ -89,7 +90,7 @@ export const useAudioRecorder = ({
                 setTimeout(() => setUiState(RecorderState.IDLE), 3000);
             } catch (e: any) {
                 console.error('[useAudioRecorder] Upload failed in handleRecordingStop:', e);
-                setErrorMsg("Video saved locally, but upload failed: " + e.message);
+                setErrorMsg(e.message);
                 setUiState(RecorderState.IDLE);
             }
         } else {

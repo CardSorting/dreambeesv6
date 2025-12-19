@@ -6,6 +6,7 @@ import { ProjectProvider, useProject } from './contexts/ProjectContext';
 import { useAuth } from './hooks/useAuth';
 import { useAppOrchestration } from './hooks/useAppOrchestration';
 import { useVideoFeed } from './hooks/useVideoFeed';
+import { useUploadRecovery } from './hooks/useUploadRecovery';
 
 // Components
 import Navigation from './components/Navigation';
@@ -29,6 +30,9 @@ const AppContent: React.FC = () => {
 
     // Main infinite feed hook
     const mainFeed = useVideoFeed('All');
+
+    // Offline Upload Recovery
+    const { recovering, recoveredCount } = useUploadRecovery();
 
     // Main app view state
     const [currentView, setCurrentView] = useState<AppView | 'user_feed'>('feed');
@@ -176,6 +180,13 @@ const AppContent: React.FC = () => {
                         >
                             ✕
                         </button>
+                    </div>
+                )}
+
+                {recovering && (
+                    <div className="absolute top-4 left-4 z-[100] bg-indigo-600/90 text-white px-4 py-2 rounded-full shadow-lg flex items-center gap-2 animate-pulse text-xs font-bold backdrop-blur-md">
+                        <div className="w-2 h-2 bg-indigo-200 rounded-full animate-ping" />
+                        Syncing offline videos...
                     </div>
                 )}
 

@@ -1,0 +1,40 @@
+
+# Robust Fallover Strategy & Refactoring Report
+
+## Overview
+We have implemented a robust, centralized fallover strategy for all media uploads (Video and generic Files/Images). This ensures that if the primary upload to Cloud Storage (Backblaze) fails, the data is preserved locally in IndexedDB and automatically retried when possible.
+
+## Architecture: Centralized Resilience
+
+We moved away from ad-hoc `try/catch` blocks in components/hooks to a dedicated **Resilience Layer**.
+
+### 1. Unified Offline Queue (`utils/uploadQueue.ts`)
+*   **Generic**: Refactored to support multiple task types via `UploadTaskType` enum (`SAVE_PROJECT`, `UPLOAD_FILE`).
+*   **Extensible**: Currently supports Video Projects and Generic Files (Images/Audio).
+*   **Typed**: Uses Discriminated Unions for type-safe payloads.
+
+### 2. Resilient Service (`services/core/resilientService.ts`)
+*   **Facade Pattern**: Acts as the single entry point for "Safe" operations.
+*   **Methods**:
+    *   `safeSaveProject`: Orchestrates video upload + DB creation. Fallback to `SAVE_PROJECT` task.
+    *   `safeUploadFile`: Orchestrates generic file upload. Fallback to `UPLOAD_FILE` task.
+    *   `processPendingTasks`: Centralized recovery logic that knows how to execute each task type.
+*   **Observability**: Integrated atomic tracking (`trackAction`, `trackError`) for every step (Success, Failed, Queued, Recovered).
+
+### 3. Project Service (`services/data/projectService.ts`)
+*   **Separation of Concerns**: Extracted business logic from `useProjectSave` hook.
+*   **Responsibility**: strictly handles the mechanics of "Upload Video" -> "Create DB Record".
+
+### 4. Simplified Hooks
+*   `useProjectSave`: Now a thin wrapper around `resilientService`.
+*   `useUploadRecovery`: Simplified to utilize `resilientService.processPendingTasks` for automatic background synchronization.
+
+## Handling Images
+The infrastructure is now ready for robust image uploads.
+*   **How to use**: Call `resilientService.safeUploadFile({ blob: imageBlob, folder: 'images', ... }, userId)`.
+*   **Outcome**: If the upload fails, it is transparently queued and retried later.
+
+## Benefits
+*   **DRY**: Retry/Queue logic is written once in `resilientService`, not duplicated across every upload hook.
+*   **Robustness**: All critical user data (videos, images) is protected against network instability.
+*   **Maintainability**: Clear separation between UI (React Hooks), Business Logic (Project Service), and Infrastructure (Resilient Service, Upload Queue).
