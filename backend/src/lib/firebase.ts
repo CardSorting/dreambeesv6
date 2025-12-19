@@ -1,10 +1,22 @@
 import admin from 'firebase-admin';
 
 if (!admin.apps.length) {
-    // If we have local service account credentials, we could use them here.
-    // However, in Cloud Run or with GOOGLE_APPLICATION_CREDENTIALS set,
-    // initializeApp() works automatically.
-    admin.initializeApp();
+    // Check if we have an explicit project ID from environment
+    const projectId = process.env.FIREBASE_PROJECT_ID;
+
+    // In Cloud Run, initializeApp() usually auto-detects credentials.
+    // If projectId is different from the hosting project (eggplays vs dreambees-c22de),
+    // we must explicitly provide it.
+    if (projectId) {
+        console.log(`Initializing Firebase Admin with specific project ID: ${projectId}`);
+        admin.initializeApp({
+            credential: admin.credential.applicationDefault(),
+            projectId: projectId
+        });
+    } else {
+        console.log('Initializing Firebase Admin with default configuration');
+        admin.initializeApp();
+    }
 }
 
 export const db = admin.firestore();
