@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Upload } from '@aws-sdk/lib-storage';
 import { randomUUID, createHash } from 'crypto';
@@ -152,4 +152,24 @@ export const getPresignedUploadUrl = async (mimeType: string, folder: string = '
     const url = await getSignedUrl(s3, command, { expiresIn: 3600 });
 
     return { url, key: fileName };
+};
+
+export const getFileStream = async (key: string) => {
+    const bucketName = process.env.B2_BUCKET;
+    if (!bucketName) {
+        throw new Error('B2_BUCKET not configured');
+    }
+
+    const s3 = getB2Client();
+    const response = await s3.send(new GetObjectCommand({
+        Bucket: bucketName,
+        Key: key,
+    }));
+
+    return {
+        stream: response.Body,
+        contentType: response.ContentType,
+        contentLength: response.ContentLength,
+        cacheControl: response.CacheControl,
+    };
 };

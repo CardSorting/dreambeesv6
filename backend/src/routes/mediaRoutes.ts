@@ -17,5 +17,6 @@ const upload = multer({
     limits: { fileSize: 50 * 1024 * 1024 } // 50MB limit
 });
 router.post('/upload-proxy', upload.single('file'), mediaController.uploadMediaProxy);
+router.get('/image-proxy', mediaController.proxyImage);
 
 export default router;

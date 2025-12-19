@@ -1,4 +1,4 @@
-import { uploadFileToStorage, uploadFileToStorageStream, getPresignedUploadUrl, resolvePublicUrl } from '../lib/storage.js';
+import { uploadFileToStorage, uploadFileToStorageStream, getPresignedUploadUrl, resolvePublicUrl, getFileStream } from '../lib/storage.js';
 import { AppError } from '../utils/AppError.js';
 import { UploadMediaRequest, GetUploadUrlRequest } from '../schemas/mediaSchemas.js';
 
@@ -32,6 +32,21 @@ export class MediaService {
     async uploadMediaProxy(file: Express.Multer.File, folder: string = 'uploads') {
         const publicUrl = await uploadFileToStorageStream(file, folder);
         return publicUrl;
+    }
+
+    async proxyImage(key: string) {
+        if (!key) {
+            throw AppError.badRequest('Missing file key');
+        }
+
+        try {
+            return await getFileStream(key);
+        } catch (error: any) {
+            if (error.name === 'NoSuchKey' || error.$metadata?.httpStatusCode === 404) {
+                throw new AppError('Image not found', 404, 'IMAGE_NOT_FOUND');
+            }
+            throw error;
+        }
     }
 }
 

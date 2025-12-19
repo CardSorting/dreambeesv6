@@ -39,3 +39,30 @@ export const uploadMediaProxy = async (req: Request, res: Response) => {
         sendError(res, error.errorCode || 'UPLOAD_FAILED', error.message, error.statusCode || 500);
     }
 };
+
+export const proxyImage = async (req: Request, res: Response) => {
+    try {
+        const key = req.query.key as string;
+        const result = await mediaService.proxyImage(key);
+
+        if (result.contentType) {
+            res.setHeader('Content-Type', result.contentType);
+        }
+        if (result.contentLength) {
+            res.setHeader('Content-Length', result.contentLength);
+        }
+        if (result.cacheControl) {
+            res.setHeader('Cache-Control', result.cacheControl);
+        }
+
+        // Standard S3 response Body is a stream in the SDK V3
+        if (result.stream) {
+            (result.stream as any).pipe(res);
+        } else {
+            sendError(res, 'STREAM_ERROR', 'Failed to initialize stream', 500);
+        }
+    } catch (error: any) {
+        console.error('Image proxy failed:', error);
+        sendError(res, error.errorCode || 'PROXY_FAILED', error.message, error.statusCode || 500);
+    }
+};
