@@ -26,7 +26,15 @@ export const useUploadRecovery = () => {
             setRecovering(false);
         };
 
+        const handleOnline = () => {
+            console.log('[UploadRecovery] Network is online. Checking for pending uploads...');
+            checkAndRecover();
+        };
+
         checkAndRecover();
+
+        window.addEventListener('online', handleOnline);
+        return () => window.removeEventListener('online', handleOnline);
     }, [user]); // Run when user logs in
 
     return {

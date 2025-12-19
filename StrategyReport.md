@@ -19,15 +19,17 @@ We moved away from ad-hoc `try/catch` blocks in components/hooks to a dedicated 
     *   `safeSaveProject`: Orchestrates video upload + DB creation. Fallback to `SAVE_PROJECT` task.
     *   `safeUploadFile`: Orchestrates generic file upload. Fallback to `UPLOAD_FILE` task.
     *   `processPendingTasks`: Centralized recovery logic that knows how to execute each task type.
-*   **Observability**: Integrated atomic tracking (`trackAction`, `trackError`) for every step (Success, Failed, Queued, Recovered).
+*   **Optimizations**:
+    *   **Concurrency**: Processes up to 3 tasks in parallel to speed up recovery without saturating network.
+    *   **Observability**: Integrated atomic tracking (`trackAction`, `trackError`) for every step (Success, Failed, Queued, Recovered).
 
-### 3. Project Service (`services/data/projectService.ts`)
+### 3. Smart Recovery Hook (`hooks/useUploadRecovery.ts`)
+*   **Event-Driven**: Instead of just running on load, it now listens for the `online` window event.
+*   **Instant Recovery**: As soon as the user's connection returns, the recovery process kicks in immediately.
+
+### 4. Project Service (`services/data/projectService.ts`)
 *   **Separation of Concerns**: Extracted business logic from `useProjectSave` hook.
 *   **Responsibility**: strictly handles the mechanics of "Upload Video" -> "Create DB Record".
-
-### 4. Simplified Hooks
-*   `useProjectSave`: Now a thin wrapper around `resilientService`.
-*   `useUploadRecovery`: Simplified to utilize `resilientService.processPendingTasks` for automatic background synchronization.
 
 ## Handling Images
 The infrastructure is now ready for robust image uploads.
@@ -38,3 +40,4 @@ The infrastructure is now ready for robust image uploads.
 *   **DRY**: Retry/Queue logic is written once in `resilientService`, not duplicated across every upload hook.
 *   **Robustness**: All critical user data (videos, images) is protected against network instability.
 *   **Maintainability**: Clear separation between UI (React Hooks), Business Logic (Project Service), and Infrastructure (Resilient Service, Upload Queue).
+*   **Performance**: Concurrency limits prevent browser freeze during bulk recovery.

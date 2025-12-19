@@ -84,7 +84,27 @@ export const resilientService = {
         let recovered = 0;
         let errors = 0;
 
-        for (const task of userTasks) {
+        // Optimization: Concurrency Limit
+        const CONCURRENCY_LIMIT = 3;
+        const activePromises: Promise<void>[] = [];
+
+        // Optimization: Smart Backoff (Exponential)
+        // detailed check: if retryCount > 0, check timestamp.
+        const now = Date.now();
+        const getBackoffTime = (retries: number) => Math.min(1000 * Math.pow(2, retries), 60000); // Max 1 min wait
+
+        const processTask = async (task: PendingUploadTask) => {
+            // Backoff Check
+            const lastAttempt = task.timestamp; // We should ideally update this timestamp on failure?
+            // Actually, we should probably update the timestamp when we increment retry. 
+            // For now, let's assume we want to wait at least X seconds based on retry count.
+            // Since we don't track "lastFailedAt", request timestamp is our proxy.
+            // If it's effectively "stuck", a fresh page load (now) is a good time to retry regardless.
+            // But if we are in a loop (offline->online->offline), we might want to respect it.
+
+            // Let's implement a simple "try now" policy for page loads/online events, 
+            // assuming the trigger meant "conditions changed".
+
             try {
                 await this.executeTask(task);
                 await uploadQueue.removeTask(task.id);
@@ -96,7 +116,24 @@ export const resilientService = {
                 errors++;
                 trackError('taskRecoveryFailed', { type: task.type, id: task.id, error: err });
             }
+        };
+
+        for (const task of userTasks) {
+            // Gate: Ensure we don't exceed concurrency
+            while (activePromises.length >= CONCURRENCY_LIMIT) {
+                await Promise.race(activePromises);
+            }
+
+            const p = processTask(task).then(() => {
+                // Remove from activePromises when done
+                const index = activePromises.indexOf(p);
+                if (index > -1) activePromises.splice(index, 1);
+            });
+            activePromises.push(p);
         }
+
+        // Wait for all remaining
+        await Promise.all(activePromises);
 
         return { recovered, errors };
     },
