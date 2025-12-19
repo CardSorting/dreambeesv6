@@ -35,22 +35,26 @@ export const storageService = {
     /**
      * Helper to handle the full flow: get signed URL -> upload -> return public URL
      */
+    /**
+     * Upload a Blob/File via backend proxy to bypass CORS
+     */
     uploadFile: async (blob: Blob | File, mimeType: string, folder: string = 'videos'): Promise<string> => {
-        // 1. Get signed URL
-        console.log(`[storageService] Requesting upload URL for ${mimeType} in ${folder}`);
-        const uploadInfo = await storageService.getUploadUrl(mimeType, folder);
+        console.log(`[storageService] Starting proxy upload for ${mimeType} in ${folder}`);
 
-        if (!uploadInfo.uploadUrl || !uploadInfo.publicUrl) {
-            console.error('[storageService] Failed to get upload info', uploadInfo);
-            throw new Error('Failed to get upload URL information from server');
+        try {
+            // Use the proxy endpoint directly
+            const response = await api.upload<{ publicUrl: string }>(
+                '/upload-proxy',
+                blob as File,
+                'file',
+                { folder }
+            );
+
+            console.log(`[storageService] Proxy upload complete. URL: ${response.publicUrl}`);
+            return response.publicUrl;
+        } catch (error) {
+            console.error('[storageService] Proxy upload failed', error);
+            throw error;
         }
-
-        // 2. Upload to storage
-        console.log(`[storageService] Uploading to signed URL: ${uploadInfo.uploadUrl}`);
-        await storageService.uploadToSignedUrl(uploadInfo.uploadUrl, blob, mimeType);
-
-        // 3. Return the public URL
-        console.log(`[storageService] Upload complete. Public URL: ${uploadInfo.publicUrl}`);
-        return uploadInfo.publicUrl;
     }
 };

@@ -3,7 +3,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Upload } from '@aws-sdk/lib-storage';
 import { randomUUID } from 'crypto';
 
-const getB2Client = () => {
+export const getB2Client = () => {
     const endpoint = process.env.B2_ENDPOINT;
     const region = process.env.B2_REGION || 'us-west-004';
     const accessKeyId = process.env.B2_KEY_ID;
@@ -45,6 +45,40 @@ export const uploadFileToStorage = async (base64Data: string, mimeType: string, 
             Body: buffer,
             ContentType: mimeType,
             ACL: 'public-read'
+        }
+    });
+
+    await upload.done();
+
+    const publicUrlBase = process.env.B2_PUBLIC_URL || process.env.B2_PUBLIC_URL_PREFIX;
+    if (publicUrlBase) {
+        return `${publicUrlBase}/${fileName}`;
+    }
+
+    return `${process.env.B2_ENDPOINT}/${bucketName}/${fileName}`;
+};
+
+export const uploadFileToStorageStream = async (file: Express.Multer.File, folder: string = 'generated'): Promise<string> => {
+    const bucketName = process.env.B2_BUCKET;
+    if (!bucketName) {
+        throw new Error('B2_BUCKET not configured');
+    }
+
+    const s3 = getB2Client();
+    let extension = file.mimetype.split('/')[1] || 'bin';
+    if (extension.includes(';')) {
+        extension = extension.split(';')[0];
+    }
+    const fileName = `${folder}/${randomUUID()}.${extension}`;
+
+    const upload = new Upload({
+        client: s3,
+        params: {
+            Bucket: bucketName,
+            Key: fileName,
+            Body: file.buffer, // Using memory storage buffer
+            ContentType: file.mimetype,
+            // ACL: 'public-read' // Removed to avoid AccessDenied if bucket ACLs are restrictive
         }
     });
 

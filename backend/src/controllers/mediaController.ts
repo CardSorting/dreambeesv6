@@ -21,3 +21,21 @@ export const getUploadUrl = async (req: Request, res: Response) => {
         sendError(res, error.errorCode || 'UPLOAD_URL_FAILED', error.message, error.statusCode || 500);
     }
 };
+
+export const uploadMediaProxy = async (req: Request, res: Response) => {
+    try {
+        if (!req.file) {
+            sendError(res, 'NO_FILE', 'No file provided', 400);
+            return;
+        }
+
+        // B2StorageEngine has already uploaded the file and set req.file.path to the public URL.
+        // We just return it.
+        const publicUrl = req.file.path;
+
+        sendSuccess(res, { publicUrl });
+    } catch (error: any) {
+        console.error('Proxy upload failed:', error);
+        sendError(res, error.errorCode || 'UPLOAD_FAILED', error.message, error.statusCode || 500);
+    }
+};

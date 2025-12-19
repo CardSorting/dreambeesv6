@@ -1,4 +1,4 @@
-import { uploadFileToStorage, getPresignedUploadUrl } from '../lib/storage.js';
+import { uploadFileToStorage, uploadFileToStorageStream, getPresignedUploadUrl } from '../lib/storage.js';
 import { AppError } from '../utils/AppError.js';
 import { UploadMediaRequest, GetUploadUrlRequest } from '../schemas/mediaSchemas.js';
 
@@ -36,6 +36,11 @@ export class MediaService {
             publicUrl,
             key: result.key
         };
+    }
+
+    async uploadMediaProxy(file: Express.Multer.File, folder: string = 'uploads') {
+        const publicUrl = await uploadFileToStorageStream(file, folder);
+        return publicUrl;
     }
 }
 
