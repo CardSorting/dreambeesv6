@@ -1,6 +1,7 @@
 import { db } from '../lib/firebase.js';
 import admin from 'firebase-admin';
 import { getUserProfile } from './profileService.js';
+import { parseLrc } from '../utils/lrcParser.js';
 
 interface FeedOptions {
     limit?: number;
@@ -47,6 +48,11 @@ export const getFeedVideos = async ({ limit = 10, cursor, genre }: FeedOptions) 
             };
         }
 
+        let lyrics = data.lyrics || [];
+        if ((!lyrics.length || typeof lyrics[0] === 'string') && data.assets?.lrcContent) {
+            lyrics = parseLrc(data.assets.lrcContent);
+        }
+
         return {
             id: doc.id,
             userId: data.userId,
@@ -54,7 +60,7 @@ export const getFeedVideos = async ({ limit = 10, cursor, genre }: FeedOptions) 
             audioUrl: data.assets?.audioUrl || '',
             thumbnailUrl: data.assets?.videoUrl || null,
             title: data.name,
-            lyrics: [],
+            lyrics: lyrics,
             scenes: data.scenes || [],
             duration: data.metadata?.duration || 0,
             viewCount: data.viewCount || 0,

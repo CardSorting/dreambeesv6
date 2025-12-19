@@ -15,6 +15,8 @@ export const updateUserProfile = async (userId: string, data: any) => {
     return { id: updated.id, ...updated.data() };
 };
 
+import { parseLrc } from '../utils/lrcParser.js';
+
 export const getUserVideos = async (userId: string) => {
     const projectsSnapshot = await db.collection('projects')
         .where('userId', '==', userId)
@@ -35,6 +37,12 @@ export const getUserVideos = async (userId: string) => {
 
     return projectsSnapshot.docs.map((doc: any) => {
         const data = doc.data();
+        let lyrics = data.lyrics || [];
+        // If lyrics is empty or not in expected format, try parsing from lrcContent
+        if ((!lyrics.length || typeof lyrics[0] === 'string') && data.assets?.lrcContent) {
+            lyrics = parseLrc(data.assets.lrcContent);
+        }
+
         return {
             id: doc.id,
             userId: data.userId,
@@ -42,7 +50,7 @@ export const getUserVideos = async (userId: string) => {
             audioUrl: data.assets?.audioUrl || '',
             thumbnailUrl: data.assets?.videoUrl || null,
             title: data.name,
-            lyrics: [],
+            lyrics: lyrics,
             scenes: data.scenes || [],
             duration: data.metadata?.duration || 0,
             viewCount: data.viewCount || 0,
@@ -93,6 +101,11 @@ export const getBookmarkedVideos = async (userId: string) => {
                 createdAt: authorData.createdAt?.toMillis ? authorData.createdAt.toMillis() : Date.now()
             };
 
+            let lyrics = data.lyrics || [];
+            if ((!lyrics.length || typeof lyrics[0] === 'string') && data.assets?.lrcContent) {
+                lyrics = parseLrc(data.assets.lrcContent);
+            }
+
             return {
                 id: doc.id,
                 userId: data.userId,
@@ -100,7 +113,7 @@ export const getBookmarkedVideos = async (userId: string) => {
                 audioUrl: data.assets?.audioUrl || '',
                 thumbnailUrl: data.assets?.videoUrl || null,
                 title: data.name,
-                lyrics: [],
+                lyrics: lyrics,
                 scenes: data.scenes || [],
                 duration: data.metadata?.duration || 0,
                 viewCount: data.viewCount || 0,

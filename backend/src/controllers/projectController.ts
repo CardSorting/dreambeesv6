@@ -35,7 +35,8 @@ export const createProject = async (req: Request, res: Response) => {
             status: 'completed',
             assets: {
                 videoUrl,
-                audioUrl: '' // Can be added if needed, or extracted from scenes logic
+                audioUrl: '',
+                lrcContent: lrcContent || ''
             },
             metadata: {
                 style: style || 'Cinematic',
@@ -43,7 +44,8 @@ export const createProject = async (req: Request, res: Response) => {
                 duration: duration || 0
             },
             scenes: scenes || [],
-            lyrics: lrcContent ? [{ text: lrcContent, time: 0 }] : [], // Simplified storage
+            lyrics: [], // We rely on parsing lrcContent on read, or we could parse here. For now, empty array as placeholder or let service handle it.
+            // Actually, let's keep it empty and let the service parse from assets.lrcContent to ensure single source of truth.
             user: userStub, // Denormalized User Data
             viewCount: 0,
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
