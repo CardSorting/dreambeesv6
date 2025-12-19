@@ -16,9 +16,9 @@ RUN printf "server {\n\
     client_max_body_size 50M;\n\
     location /api/v1/ {\n\
     resolver 8.8.8.8;\n\
-    proxy_pass https://dreambees-backend-142624787797.us-central1.run.app/api/v1/;\n\
+    proxy_pass https://dreambees-backend-ko73eq7jya-uc.a.run.app/api/v1/;\n\
     proxy_ssl_server_name on;\n\
-    proxy_set_header Host dreambees-backend-142624787797.us-central1.run.app;\n\
+    proxy_set_header Host dreambees-backend-ko73eq7jya-uc.a.run.app;\n\
     proxy_set_header X-Real-IP \$remote_addr;\n\
     proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;\n\
     proxy_set_header X-Request-ID \$request_id;\n\
