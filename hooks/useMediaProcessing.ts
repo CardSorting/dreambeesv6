@@ -67,7 +67,14 @@ export const useMediaProcessing = ({
             setProcessingStatus(prev => ({ ...prev, lyrics: 'loading', storyboard: 'loading' }));
 
             const lyricsPromise = mediaService.generateLyrics(audioUrl || null, audioUrl ? null : base64Data, file.type);
-            const storyboardPromise = mediaService.generateStoryboard(audioUrl || null, audioUrl ? null : base64Data, file.type, selectedStyle, selectedGenre);
+            const storyboardPromise = mediaService.generateStoryboard(
+                audioUrl || null,
+                audioUrl ? null : base64Data,
+                file.type,
+                selectedStyle,
+                selectedGenre,
+                aspectRatio
+            );
 
             const [lyricsResult, storyboardResult] = await Promise.allSettled([lyricsPromise, storyboardPromise]);
 
@@ -119,38 +126,51 @@ export const useMediaProcessing = ({
 
     // Queue processing logic for image generation
     const processSceneQueue = async (scenes: Scene[]) => {
-        // Find first pending scene
-        const pendingIndex = scenes.findIndex(s => s.status === 'pending');
-        if (pendingIndex === -1) return;
+        // World-Class Alignment: Process multiple pending scenes in parallel
+        // Since backend pre-generates and caches, many will be instant cache hits.
+        const CONCURRENCY_LIMIT = 3;
+        const activeCount = scenes.filter(s => s.status === 'generating').length;
 
-        const sceneToProcess = scenes[pendingIndex];
+        if (activeCount >= CONCURRENCY_LIMIT) return;
 
-        // Optimistic update to 'generating'
-        setScenes((prev: Scene[]) => {
-            const newScenes = [...prev];
-            newScenes[pendingIndex] = { ...sceneToProcess, status: 'generating' };
-            return newScenes;
+        const pendingIndices = scenes
+            .map((s, idx) => s.status === 'pending' ? idx : -1)
+            .filter(idx => idx !== -1)
+            .slice(0, CONCURRENCY_LIMIT - activeCount);
+
+        if (pendingIndices.length === 0) return;
+
+        // Process selected pending scenes
+        pendingIndices.forEach(async (pendingIndex) => {
+            const sceneToProcess = scenes[pendingIndex];
+
+            // Update to 'generating'
+            setScenes((prev: Scene[]) => {
+                const newScenes = [...prev];
+                newScenes[pendingIndex] = { ...sceneToProcess, status: 'generating' };
+                return newScenes;
+            });
+
+            try {
+                const startGen = performance.now();
+                const imageUrl = await mediaService.generateImage(sceneToProcess.prompt, aspectRatio);
+                trackPerformance('imageGeneration', performance.now() - startGen);
+
+                setScenes((prev: Scene[]) => {
+                    const newScenes = [...prev];
+                    newScenes[pendingIndex] = { ...sceneToProcess, imageUrl, status: 'completed' };
+                    return newScenes;
+                });
+            } catch (err: any) {
+                console.error(`Failed scene ${pendingIndex}`, err);
+                trackError('sceneGenerationFailed', { index: pendingIndex, error: err });
+                setScenes((prev: Scene[]) => {
+                    const newScenes = [...prev];
+                    newScenes[pendingIndex] = { ...sceneToProcess, status: 'error' };
+                    return newScenes;
+                });
+            }
         });
-
-        try {
-            const startGen = performance.now();
-            const imageUrl = await mediaService.generateImage(sceneToProcess.prompt, aspectRatio);
-            trackPerformance('imageGeneration', performance.now() - startGen);
-
-            setScenes((prev: Scene[]) => {
-                const newScenes = [...prev];
-                newScenes[pendingIndex] = { ...sceneToProcess, imageUrl, status: 'completed' };
-                return newScenes;
-            });
-        } catch (err: any) {
-            console.error(`Failed scene ${pendingIndex}`, err);
-            trackError('sceneGenerationFailed', { index: pendingIndex, error: err });
-            setScenes((prev: Scene[]) => {
-                const newScenes = [...prev];
-                newScenes[pendingIndex] = { ...sceneToProcess, status: 'error' };
-                return newScenes;
-            });
-        }
     };
 
     return {

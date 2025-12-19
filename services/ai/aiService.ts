@@ -21,14 +21,16 @@ export const aiService = {
         audioBase64: string | null,
         mimeType: string,
         style: string,
-        genre: string
+        genre: string,
+        aspectRatio?: string
     ) => {
         const data = await api.post<{ scenes: any[] }>('/generate-storyboard', {
             audioUrl,
             audioBase64,
             mimeType,
             style,
-            genre
+            genre,
+            aspectRatio
         });
         return data.scenes;
     },
