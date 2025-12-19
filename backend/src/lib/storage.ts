@@ -3,6 +3,14 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Upload } from '@aws-sdk/lib-storage';
 import { randomUUID, createHash } from 'crypto';
 
+export const STORAGE_PATHS = {
+    GENERATED: 'generated',
+    CACHE: 'generated/cache',
+    UPLOADS: 'uploads',
+    AUDIO: 'audio',
+    VIDEOS: 'videos'
+};
+
 export const getB2Client = () => {
     const endpoint = process.env.B2_ENDPOINT;
     const region = process.env.B2_REGION || 'us-west-004';
@@ -29,6 +37,11 @@ export const getB2Client = () => {
 export const resolvePublicUrl = (fileName: string): string => {
     const bucketName = process.env.B2_BUCKET;
     const publicUrlBase = process.env.B2_PUBLIC_URL || process.env.B2_PUBLIC_URL_PREFIX;
+
+    if (!fileName) return '';
+
+    // If fileName is already a full URL, return it
+    if (fileName.startsWith('http')) return fileName;
 
     if (publicUrlBase) {
         return `${publicUrlBase}/${fileName}`;

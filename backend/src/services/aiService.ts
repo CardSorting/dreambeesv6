@@ -1,6 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { STYLE_CINEMATOGRAPHY } from '../config/styles.js';
-import { uploadFileToStorage, generateDeterministicKey, checkFileExists, resolvePublicUrl } from '../lib/storage.js';
+import { uploadFileToStorage, generateDeterministicKey, checkFileExists, resolvePublicUrl, STORAGE_PATHS } from '../lib/storage.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../lib/logger.js';
 import { InMemoryQueue } from '../lib/QueueService.js';
@@ -40,7 +40,7 @@ class AiService {
         const ratio = (aspectRatio && validRatios.includes(aspectRatio)) ? aspectRatio : "16:9";
 
         // Deterministic caching key
-        const cacheKey = generateDeterministicKey('generated/cache', `${prompt}:${ratio}`, 'png');
+        const cacheKey = generateDeterministicKey(STORAGE_PATHS.CACHE, `${prompt}:${ratio}`, 'png');
 
         try {
             if (await checkFileExists(cacheKey)) {
@@ -66,7 +66,7 @@ class AiService {
                 const base64Data = part.inlineData.data;
                 try {
                     if (process.env.B2_BUCKET) {
-                        return await uploadFileToStorage(base64Data, 'image/png', 'generated/cache', cacheKey);
+                        return await uploadFileToStorage(base64Data, 'image/png', STORAGE_PATHS.CACHE, cacheKey);
                     }
                 } catch (e) {
                     logger.error("Storage upload failed, falling back to data URI", { requestId, error: e });
