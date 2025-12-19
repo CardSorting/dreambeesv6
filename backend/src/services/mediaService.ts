@@ -54,15 +54,18 @@ export class MediaService {
         return publicUrl;
     }
 
-    async proxyImage(key: string): Promise<ProxyImageResult> {
+    async proxyImage(key: string, width?: number, height?: number): Promise<ProxyImageResult> {
         if (!key) {
             throw AppError.badRequest('Missing file key');
         }
 
-        // 1. Check LRU Cache
-        const cached = this.imageCache.get(key);
+        // 1. Create a dimension-aware cache key
+        const cacheKey = (width || height) ? `${key}:${width || 'auto'}x${height || 'auto'}` : key;
+
+        // 2. Check LRU Cache
+        const cached = this.imageCache.get(cacheKey);
         if (cached) {
-            logger.info('Image proxy cache hit', { data: { key } });
+            logger.info('Image proxy cache hit', { data: { cacheKey } });
             return {
                 ...cached,
                 stream: Readable.from(cached.buffer)
@@ -71,28 +74,49 @@ export class MediaService {
 
         const startTime = Date.now();
         try {
+            // Fetch original from B2 if not in cache (or if we need to resize a new version)
             const result = await getFileStream(key);
 
-            // 2. Convert stream to buffer for caching
+            // Convert stream to buffer
             const chunks: any[] = [];
             const stream = result.stream as any;
 
             return new Promise((resolve, reject) => {
                 stream.on('data', (chunk: any) => chunks.push(chunk));
                 stream.on('error', (err: any) => reject(err));
-                stream.on('end', () => {
-                    const buffer = Buffer.concat(chunks);
+                stream.on('end', async () => {
+                    let buffer = Buffer.concat(chunks);
+                    let finalContentType = result.contentType;
+
+                    // 3. Dynamic Resizing with sharp
+                    if (width || height) {
+                        try {
+                            const { default: sharp } = await import('sharp');
+                            buffer = await sharp(buffer)
+                                .resize(width, height, { fit: 'cover', position: 'center' })
+                                .toBuffer() as any;
+                        } catch (sharpError) {
+                            logger.warn('Sharp resizing failed, serving original', { error: sharpError });
+                        }
+                    }
+
                     const cachedData: CachedImage = {
-                        buffer,
-                        contentType: result.contentType,
-                        contentLength: result.contentLength,
+                        buffer: buffer as any,
+                        contentType: finalContentType,
+                        contentLength: buffer.length,
                         cacheControl: result.cacheControl
                     };
 
-                    this.imageCache.set(key, cachedData);
+                    this.imageCache.set(cacheKey, cachedData);
 
-                    logger.info('Image proxy successful (B2 fetch)', {
-                        data: { key, duration: Date.now() - startTime, size: buffer.length }
+                    logger.info('Image proxy successful', {
+                        data: {
+                            key: cacheKey,
+                            originalKey: key,
+                            duration: Date.now() - startTime,
+                            size: buffer.length,
+                            resized: !!(width || height)
+                        }
                     });
 
                     resolve({

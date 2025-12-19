@@ -43,7 +43,10 @@ export const uploadMediaProxy = async (req: Request, res: Response) => {
 export const proxyImage = async (req: Request, res: Response) => {
     try {
         const key = req.query.key as string;
-        const result = await mediaService.proxyImage(key);
+        const width = req.query.w ? parseInt(req.query.w as string) : undefined;
+        const height = req.query.h ? parseInt(req.query.h as string) : undefined;
+
+        const result = await mediaService.proxyImage(key, width, height);
 
         if (result.contentType) {
             res.setHeader('Content-Type', result.contentType);

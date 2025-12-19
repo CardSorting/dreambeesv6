@@ -9,11 +9,14 @@ import { API_BASE_URL } from '../lib/api';
  * Resolves a URL through the backend proxy if it's a Backblaze B2 URL.
  * This centralizes the logic formerly in useResourceCache.
  */
-export const resolveProxiedUrl = (url: string | null | undefined): string => {
+export const resolveProxiedUrl = (
+    url: string | null | undefined,
+    width?: number,
+    height?: number
+): string => {
     if (!url) return '';
 
     // Check if it's a Backblaze B2 URL
-    // Pattern matches: https://<endpoint>/file/<bucket>/<key>
     if (url.includes('backblazeb2.com/file/')) {
         try {
             const parts = url.split('/file/');
@@ -22,7 +25,12 @@ export const resolveProxiedUrl = (url: string | null | undefined): string => {
                 const keyIndex = afterFile.indexOf('/');
                 if (keyIndex !== -1) {
                     const key = afterFile.substring(keyIndex + 1);
-                    return `${API_BASE_URL}/media/image-proxy?key=${encodeURIComponent(key)}`;
+                    let proxyUrl = `${API_BASE_URL}/media/image-proxy?key=${encodeURIComponent(key)}`;
+
+                    if (width) proxyUrl += `&w=${width}`;
+                    if (height) proxyUrl += `&h=${height}`;
+
+                    return proxyUrl;
                 }
             }
         } catch (e) {

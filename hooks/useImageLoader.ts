@@ -10,13 +10,25 @@ import { logger } from '../utils/observability';
  * - Promise-based API
  * - Built-in error handling
  */
+export interface ImageLoadOptions {
+    width?: number;
+    height?: number;
+}
+
 export const useImageLoader = () => {
-    const loadImage = useCallback(async (url: string): Promise<HTMLImageElement> => {
-        const proxiedUrl = resolveProxiedUrl(url);
+    const loadImage = useCallback(async (
+        url: string,
+        options: ImageLoadOptions = {}
+    ): Promise<HTMLImageElement> => {
+        const proxiedUrl = resolveProxiedUrl(url, options.width, options.height);
         const mediaName = getMediaName(url);
         const startTime = performance.now();
 
-        logger.trackMedia(mediaName, 'start', undefined, { originalUrl: url, proxiedUrl });
+        logger.trackMedia(mediaName, 'start', undefined, {
+            originalUrl: url,
+            proxiedUrl,
+            dimensions: options.width ? `${options.width}x${options.height || 'auto'}` : 'original'
+        });
 
         return new Promise((resolve, reject) => {
             const img = new Image();
@@ -24,6 +36,8 @@ export const useImageLoader = () => {
 
             img.onload = () => {
                 const duration = performance.now() - startTime;
+                // Note: We can't easily detect if it came from SW here without using fetch()
+                // in useImageLoader, but the browser/SW handles it transparently.
                 logger.trackMedia(mediaName, 'success', duration);
                 resolve(img);
             };
@@ -38,13 +52,18 @@ export const useImageLoader = () => {
         });
     }, []);
 
-    const loadImageAsBitmap = useCallback(async (url: string): Promise<ImageBitmap> => {
-        const img = await loadImage(url);
-        if ('createImageBitmap' in window) {
-            return await createImageBitmap(img);
-        }
-        throw new Error('createImageBitmap not supported in this browser');
-    }, [loadImage]);
+    const loadImageAsBitmap = useCallback(async (
+        url: string,
+        options: ImageLoadOptions = {}
+    ): Promise<ImageBitmap> => {
+        // For ImageBitmap, using fetch() is often cleaner and allows us to see the source
+        const proxiedUrl = resolveProxiedUrl(url, options.width, options.height);
+        const response = await fetch(proxiedUrl);
+        const blob = await response.blob();
+
+        const bitmap = await createImageBitmap(blob);
+        return bitmap;
+    }, []);
 
     return {
         loadImage,

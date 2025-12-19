@@ -23,6 +23,7 @@
         "firebase-admin": "^13.6.0",
         "multer": "^2.0.2",
         "node-fetch": "^2.7.0",
+        "sharp": "^0.34.5",
         "stripe": "^20.1.0",
         "uuid": "^13.0.0"
     },
