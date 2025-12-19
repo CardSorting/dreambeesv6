@@ -12,6 +12,7 @@ export const useAppOrchestration = () => {
         scenes, setScenes,
         lrcContent, setLrcContent,
         selectedStyle,
+        selectedGenre,
         aspectRatio,
         duration, setDuration,
         setCurrentTime,
@@ -57,7 +58,9 @@ export const useAppOrchestration = () => {
         setLrcContent,
         setScenes,
         setCurrentStep,
-        selectedStyle
+
+        selectedStyle,
+        selectedGenre
     });
 
     const {

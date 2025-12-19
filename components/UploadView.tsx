@@ -1,11 +1,16 @@
 import React from 'react';
-import { Palette, Upload, AlertCircle, Monitor, Smartphone } from 'lucide-react';
+import { Palette, Upload, AlertCircle, Monitor, Smartphone, Music2 } from 'lucide-react';
 import { useProject } from '../contexts/ProjectContext';
 
 const ART_STYLES = [
     "Cinematic", "Anime", "Cyberpunk", "Watercolor",
     "Pixel Art", "3D Render", "Oil Painting", "Abstract",
     "Kawaii MEOWACC"
+];
+
+const MUSIC_GENRES = [
+    "Pop", "Rock", "Hip Hop", "Electronic",
+    "Classical", "Jazz", "R&B", "Country"
 ];
 
 interface UploadViewProps {
@@ -19,6 +24,7 @@ const UploadView: React.FC<UploadViewProps> = ({
 }) => {
     const {
         selectedStyle, setSelectedStyle,
+        selectedGenre, setSelectedGenre,
         aspectRatio, setAspectRatio
     } = useProject();
     return (
@@ -80,6 +86,28 @@ const UploadView: React.FC<UploadViewProps> = ({
                                 }`}
                         >
                             {style}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            {/* Genre Selector */}
+            <div className="w-full max-w-2xl mb-8">
+                <div className="flex items-center gap-2 mb-3 text-slate-300 font-medium px-1">
+                    <Music2 className="w-4 h-4 text-indigo-400" />
+                    <span>Select Music Genre</span>
+                </div>
+                <div className="grid grid-cols-4 gap-3">
+                    {MUSIC_GENRES.map(genre => (
+                        <button
+                            key={genre}
+                            onClick={() => setSelectedGenre(genre)}
+                            className={`px-4 py-3 rounded-xl border text-sm font-medium transition-all ${selectedGenre === genre
+                                ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-500/25'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800 hover:border-slate-700'
+                                }`}
+                        >
+                            {genre}
                         </button>
                     ))}
                 </div>

@@ -28,13 +28,15 @@ interface UseMediaProcessingProps {
     setScenes: (scenes: Scene[] | ((prev: Scene[]) => Scene[])) => void;
     setCurrentStep: (step: any) => void;
     selectedStyle: string;
+    selectedGenre: string;
 }
 
 export const useMediaProcessing = ({
     setLrcContent,
     setScenes,
     setCurrentStep,
-    selectedStyle
+    selectedStyle,
+    selectedGenre
 }: UseMediaProcessingProps) => {
     const [processingStatus, setProcessingStatus] = useState({
         lyrics: 'idle',
@@ -117,7 +119,8 @@ export const useMediaProcessing = ({
                         audioBase64: audioUrl ? null : base64Data,
                         audioUrl,
                         mimeType: file.type,
-                        style: selectedStyle
+                        style: selectedStyle,
+                        genre: selectedGenre
                     })
                 });
                 if (!res.ok) {

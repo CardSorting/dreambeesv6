@@ -49,6 +49,7 @@ export interface Project {
     style: string;
     aspectRatio: '16:9' | '9:16';
     duration: number;
+    genre?: string;
   };
   assets: {
     audioUrl?: string;

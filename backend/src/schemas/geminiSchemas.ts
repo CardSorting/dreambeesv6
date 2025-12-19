@@ -28,6 +28,7 @@ export const generateLrcSchema = z.object({
     audioBase64: cleanString,
     audioUrl: cleanUrl,
     mimeType: cleanString,
+    genre: cleanString,
     textData: cleanString,
     songDuration: cleanNumber,
 }).refine(data => data.audioBase64 || data.textData || data.audioUrl, {
@@ -40,6 +41,7 @@ export const generateStoryboardSchema = z.object({
     audioUrl: cleanUrl,
     mimeType: cleanString,
     style: cleanString,
+    genre: cleanString,
 }).refine(data => data.audioBase64 || data.audioUrl, {
     message: "Either audioBase64 or audioUrl is required",
     path: ["audioBase64", "audioUrl"],

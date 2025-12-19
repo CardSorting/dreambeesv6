@@ -203,13 +203,9 @@ const StudioView: React.FC<StudioViewProps> = ({
                     spellCheck={false}
                 />
                 <div className="p-4 border-t border-slate-800 bg-slate-900/80">
-                    <button
-                        onClick={onReanalyze}
-                        disabled={!audioFile}
-                        className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded border border-slate-700 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
-                    >
-                        <RefreshCw className="w-3 h-3" /> Regenerate Analysis
-                    </button>
+                    <div className="text-[10px] text-slate-500 text-center">
+                        Lyrics are automatically analyzed based on the selected genre.
+                    </div>
                 </div>
             </div>
         </div>

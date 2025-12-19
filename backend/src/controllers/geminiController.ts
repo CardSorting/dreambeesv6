@@ -76,9 +76,9 @@ const fetchAudioAsBase64 = async (url: string): Promise<string> => {
 export const generateLrc = async (req: RequestWithId, res: Response) => {
     const requestId = req.id;
     try {
-        const { audioBase64, audioUrl, mimeType, textData, songDuration } = req.body;
+        const { audioBase64, audioUrl, mimeType, genre, textData, songDuration } = req.body;
 
-        logger.info('Generating LRC', { requestId, data: { hasText: !!textData, hasUrl: !!audioUrl } });
+        logger.info('Generating LRC', { requestId, data: { hasText: !!textData, hasUrl: !!audioUrl, genre } });
 
         const ai = getClient();
         let contents: any = {};
@@ -93,7 +93,7 @@ export const generateLrc = async (req: RequestWithId, res: Response) => {
             contents = {
                 parts: [
                     {
-                        text: "Listen to this audio. Transcribe the lyrics and format them as a standard LRC file. Timestamps must be extremely accurate to the vocals [mm:ss.xx]. Return ONLY the LRC content, no code blocks."
+                        text: `Listen to this ${genre || 'song'} audio. Transcribe the lyrics and format them as a standard LRC file. Timestamps must be extremely accurate to the vocals [mm:ss.xx]. Return ONLY the LRC content, no code blocks.`
                     },
                     {
                         inlineData: {
@@ -103,19 +103,19 @@ export const generateLrc = async (req: RequestWithId, res: Response) => {
                     }
                 ]
             };
+
+            const response = await ai.models.generateContent({
+                model: 'gemini-2.5-flash',
+                contents: contents,
+            });
+
+            let text = response.text || "";
+            text = text.replace(/```lrc/g, '').replace(/```/g, '').trim();
+
+            logger.info('LRC generation complete', { requestId });
+            res.json({ lrc: text });
+
         }
-
-        const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: contents,
-        });
-
-        let text = response.text || "";
-        text = text.replace(/```lrc/g, '').replace(/```/g, '').trim();
-
-        logger.info('LRC generation complete', { requestId });
-        res.json({ lrc: text });
-
     } catch (error: any) {
         logger.error("LRC generation error", { requestId, error });
         res.status(500).json({ error: 'LRC_GEN_FAILED', message: error.message });
@@ -125,9 +125,9 @@ export const generateLrc = async (req: RequestWithId, res: Response) => {
 export const generateStoryboard = async (req: RequestWithId, res: Response) => {
     const requestId = req.id;
     try {
-        const { audioBase64, audioUrl, mimeType, style } = req.body;
+        const { audioBase64, audioUrl, mimeType, style, genre } = req.body;
 
-        logger.info('Generating storyboard', { requestId, data: { style, hasUrl: !!audioUrl } });
+        logger.info('Generating storyboard', { requestId, data: { style, genre, hasUrl: !!audioUrl } });
 
         const data = audioUrl ? await fetchAudioAsBase64(audioUrl) : audioBase64;
         if (!data) return res.status(400).json({ error: "Audio is required" });
@@ -149,7 +149,7 @@ export const generateStoryboard = async (req: RequestWithId, res: Response) => {
                         3. 'prompt': A highly descriptive, artistic video prompt. STRUCTURE: [Main Subject & Action], [Environment & Atmosphere], [Camera & Lens], [Lighting & Color].
                         
                         GUIDELINES:
-                        - VISUAL STYLE: ${style}. TECH SPECS: ${styleConfig}.
+                        - VISUAL STYLE: ${style}. GENRE: ${genre || 'General'}. TECH SPECS: ${styleConfig}.
                         - CAMERA & LENS: Specify lens type (e.g., "35mm anamorphic", "16mm wide angle", "85mm portrait"). Describe camera movement (e.g., "dolly zoom", "handheld tracking", "slow pan").
                         - LIGHTING: Specify lighting setup (e.g., "neon rim light", "volumetric fog", "rembrandt lighting", "harsh strobe").                        - MOTION: Describe movement within the frame (e.g., "dancing", "running", "rain falling", "lights flashing").
                         - PROGRESSION: The visual intensity should match the song's energy.

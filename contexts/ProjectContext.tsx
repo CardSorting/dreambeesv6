@@ -21,6 +21,8 @@ interface ProjectState {
     // Config
     selectedStyle: string;
     setSelectedStyle: (style: string) => void;
+    selectedGenre: string;
+    setSelectedGenre: (genre: string) => void;
     aspectRatio: '16:9' | '9:16';
     setAspectRatio: (ar: '16:9' | '9:16') => void;
     hasApiKey: boolean;
@@ -52,6 +54,7 @@ export const ProjectProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     // Config
     const [selectedStyle, setSelectedStyle] = useState<string>("Cinematic");
+    const [selectedGenre, setSelectedGenre] = useState<string>("Pop");
     const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16'>('16:9');
     const [hasApiKey, setHasApiKey] = useState(false);
 
@@ -74,6 +77,7 @@ export const ProjectProvider: React.FC<{ children: ReactNode }> = ({ children })
         parsedLyrics,
         scenes, setScenes,
         selectedStyle, setSelectedStyle,
+        selectedGenre, setSelectedGenre,
         aspectRatio, setAspectRatio,
         hasApiKey, setHasApiKey,
         isPlaying, setIsPlaying,
