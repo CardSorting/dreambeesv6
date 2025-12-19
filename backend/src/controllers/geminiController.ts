@@ -37,10 +37,10 @@ export const generateLrc = async (req: RequestWithId, res: Response) => {
 export const generateStoryboard = async (req: RequestWithId, res: Response) => {
     const requestId = req.id;
     try {
-        const { audioBase64, audioUrl, mimeType, style, genre } = req.body;
-        logger.info('Generating storyboard', { requestId, data: { style, genre } });
+        const { audioBase64, audioUrl, mimeType, style, genre, aspectRatio } = req.body;
+        logger.info('Generating storyboard', { requestId, data: { style, genre, aspectRatio } });
 
-        const scenes = await aiService.generateStoryboard(audioBase64, audioUrl, mimeType, style, genre);
+        const scenes = await aiService.generateStoryboard(audioBase64, audioUrl, mimeType, style, genre, aspectRatio);
         sendSuccess(res, { scenes });
     } catch (error: any) {
         logger.error("Storyboard generation error", { requestId, error });

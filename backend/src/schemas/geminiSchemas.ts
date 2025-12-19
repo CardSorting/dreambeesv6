@@ -42,6 +42,7 @@ export const generateStoryboardSchema = z.object({
     mimeType: cleanString,
     style: cleanString,
     genre: cleanString,
+    aspectRatio: cleanString,
 }).refine(data => data.audioBase64 || data.audioUrl, {
     message: "Either audioBase64 or audioUrl is required",
     path: ["audioBase64", "audioUrl"],

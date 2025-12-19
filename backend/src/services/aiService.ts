@@ -1,11 +1,13 @@
 import { GoogleGenAI } from "@google/genai";
 import { STYLE_CINEMATOGRAPHY } from '../config/styles.js';
-import { uploadFileToStorage } from '../lib/storage.js';
+import { uploadFileToStorage, generateDeterministicKey, checkFileExists, resolvePublicUrl } from '../lib/storage.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../lib/logger.js';
+import { InMemoryQueue } from '../lib/QueueService.js';
 
 class AiService {
     private ai: any;
+    private imageQueue: InMemoryQueue<{ prompt: string; ratio: string; requestId?: string }>;
 
     constructor() {
         const apiKey = process.env.API_KEY;
@@ -13,6 +15,11 @@ class AiService {
             throw new Error("API Key not found in environment variables");
         }
         this.ai = new GoogleGenAI({ apiKey });
+
+        // Initialize background queue for pre-generation
+        this.imageQueue = new InMemoryQueue(async (task) => {
+            await this.generateImage(task.prompt, task.requestId, task.ratio);
+        }, { concurrency: 2 });
     }
 
     private async fetchAudioAsBase64(url: string): Promise<string> {
@@ -32,7 +39,17 @@ class AiService {
         const validRatios = ["1:1", "3:4", "4:3", "9:16", "16:9"];
         const ratio = (aspectRatio && validRatios.includes(aspectRatio)) ? aspectRatio : "16:9";
 
-        // logger.info("Using aspect ratio", { requestId, ratio });
+        // Deterministic caching key
+        const cacheKey = generateDeterministicKey('generated/cache', `${prompt}:${ratio}`, 'png');
+
+        try {
+            if (await checkFileExists(cacheKey)) {
+                logger.info("Cache hit for image", { requestId, data: { cacheKey } });
+                return resolvePublicUrl(cacheKey);
+            }
+        } catch (e) {
+            logger.warn("Cache check failed, proceeding with generation", { requestId, error: e });
+        }
 
         const response = await this.ai.models.generateContent({
             model: 'gemini-3-pro-image-preview',
@@ -49,7 +66,7 @@ class AiService {
                 const base64Data = part.inlineData.data;
                 try {
                     if (process.env.B2_BUCKET) {
-                        return await uploadFileToStorage(base64Data, 'image/png');
+                        return await uploadFileToStorage(base64Data, 'image/png', 'generated/cache', cacheKey);
                     }
                 } catch (e) {
                     logger.error("Storage upload failed, falling back to data URI", { requestId, error: e });
@@ -81,7 +98,7 @@ class AiService {
         return text.replace(/```lrc/g, '').replace(/```/g, '').trim();
     }
 
-    async generateStoryboard(audioBase64: string | null, audioUrl: string | null, mimeType: string, style: string, genre: string) {
+    async generateStoryboard(audioBase64: string | null, audioUrl: string | null, mimeType: string, style: string, genre: string, aspectRatio?: string) {
         const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
         if (!data) throw AppError.badRequest("Audio is required");
 
@@ -105,7 +122,22 @@ class AiService {
 
         try {
             const text = response.candidates?.[0]?.content?.parts?.[0]?.text;
-            return JSON.parse(text || "[]");
+            const scenes = JSON.parse(text || "[]");
+
+            // World-Class Optimization: Background Pre-generation
+            if (Array.isArray(scenes)) {
+                scenes.forEach((scene: any) => {
+                    if (scene.prompt) {
+                        this.imageQueue.add({
+                            prompt: scene.prompt,
+                            ratio: aspectRatio || '16:9',
+                            requestId: `bg-pregen-${Date.now()}`
+                        });
+                    }
+                });
+            }
+
+            return scenes;
         } catch (e) {
             logger.error("Failed to parse storyboard JSON", { error: e });
             return [];

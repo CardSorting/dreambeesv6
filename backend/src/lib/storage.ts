@@ -1,7 +1,7 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Upload } from '@aws-sdk/lib-storage';
-import { randomUUID } from 'crypto';
+import { randomUUID, createHash } from 'crypto';
 
 export const getB2Client = () => {
     const endpoint = process.env.B2_ENDPOINT;
@@ -23,7 +23,51 @@ export const getB2Client = () => {
     });
 };
 
-export const uploadFileToStorage = async (base64Data: string, mimeType: string, folder: string = 'generated'): Promise<string> => {
+/**
+ * Universal helper to resolve the public URL of a stored file
+ */
+export const resolvePublicUrl = (fileName: string): string => {
+    const bucketName = process.env.B2_BUCKET;
+    const publicUrlBase = process.env.B2_PUBLIC_URL || process.env.B2_PUBLIC_URL_PREFIX;
+
+    if (publicUrlBase) {
+        return `${publicUrlBase}/${fileName}`;
+    }
+
+    return `${process.env.B2_ENDPOINT}/${bucketName}/${fileName}`;
+};
+
+/**
+ * Generate a deterministic key based on content (for caching)
+ */
+export const generateDeterministicKey = (prefix: string, content: string, extension: string): string => {
+    const hash = createHash('sha256').update(content).digest('hex');
+    return `${prefix}/${hash}.${extension}`;
+};
+
+/**
+ * Check if a file exists in the bucket
+ */
+export const checkFileExists = async (key: string): Promise<boolean> => {
+    const bucketName = process.env.B2_BUCKET;
+    if (!bucketName) return false;
+
+    const s3 = getB2Client();
+    try {
+        await s3.send(new HeadObjectCommand({
+            Bucket: bucketName,
+            Key: key,
+        }));
+        return true;
+    } catch (error: any) {
+        if (error.name === 'NotFound' || error.$metadata?.httpStatusCode === 404) {
+            return false;
+        }
+        throw error;
+    }
+};
+
+export const uploadFileToStorage = async (base64Data: string, mimeType: string, folder: string = 'generated', customFileName?: string): Promise<string> => {
     const bucketName = process.env.B2_BUCKET;
     if (!bucketName) {
         throw new Error('B2_BUCKET not configured');
@@ -35,7 +79,7 @@ export const uploadFileToStorage = async (base64Data: string, mimeType: string, 
     if (extension.includes(';')) {
         extension = extension.split(';')[0];
     }
-    const fileName = `${folder}/${randomUUID()}.${extension}`;
+    const fileName = customFileName || `${folder}/${randomUUID()}.${extension}`;
 
     const upload = new Upload({
         client: s3,
@@ -44,18 +88,15 @@ export const uploadFileToStorage = async (base64Data: string, mimeType: string, 
             Key: fileName,
             Body: buffer,
             ContentType: mimeType,
-            ACL: 'public-read'
-        }
+            CacheControl: 'public, max-age=31536000, immutable',
+            // ACL removed: We rely on Bucket-level public settings to avoid "AccessDenied" for PutObjectAcl
+        },
+        queueSize: 4, // Concurrent parts for larger files
+        partSize: 5 * 1024 * 1024, // 5MB parts
     });
 
     await upload.done();
-
-    const publicUrlBase = process.env.B2_PUBLIC_URL || process.env.B2_PUBLIC_URL_PREFIX;
-    if (publicUrlBase) {
-        return `${publicUrlBase}/${fileName}`;
-    }
-
-    return `${process.env.B2_ENDPOINT}/${bucketName}/${fileName}`;
+    return resolvePublicUrl(fileName);
 };
 
 export const uploadFileToStorageStream = async (file: Express.Multer.File, folder: string = 'generated'): Promise<string> => {
@@ -76,20 +117,16 @@ export const uploadFileToStorageStream = async (file: Express.Multer.File, folde
         params: {
             Bucket: bucketName,
             Key: fileName,
-            Body: file.buffer, // Using memory storage buffer
+            Body: file.buffer,
             ContentType: file.mimetype,
-            // ACL: 'public-read' // Removed to avoid AccessDenied if bucket ACLs are restrictive
-        }
+            CacheControl: 'public, max-age=31536000, immutable',
+        },
+        queueSize: 4,
+        partSize: 5 * 1024 * 1024,
     });
 
     await upload.done();
-
-    const publicUrlBase = process.env.B2_PUBLIC_URL || process.env.B2_PUBLIC_URL_PREFIX;
-    if (publicUrlBase) {
-        return `${publicUrlBase}/${fileName}`;
-    }
-
-    return `${process.env.B2_ENDPOINT}/${bucketName}/${fileName}`;
+    return resolvePublicUrl(fileName);
 };
 
 export const getPresignedUploadUrl = async (mimeType: string, folder: string = 'generated'): Promise<{ url: string; key: string }> => {

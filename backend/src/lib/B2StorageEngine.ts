@@ -1,7 +1,7 @@
 import { Request } from 'express';
 import { StorageEngine } from 'multer';
 import { Upload } from '@aws-sdk/lib-storage';
-import { getB2Client } from './storage.js';
+import { getB2Client, resolvePublicUrl } from './storage.js';
 import { randomUUID } from 'crypto';
 
 interface B2StorageOptions {
@@ -44,18 +44,13 @@ export class B2StorageEngine implements StorageEngine {
                 Key: key,
                 Body: file.stream,
                 ContentType: file.mimetype,
+                CacheControl: 'public, max-age=31536000, immutable',
             },
         });
 
         upload.done()
             .then(() => {
-                const publicUrlBase = process.env.B2_PUBLIC_URL || process.env.B2_PUBLIC_URL_PREFIX;
-                let publicUrl;
-                if (publicUrlBase) {
-                    publicUrl = `${publicUrlBase}/${key}`;
-                } else {
-                    publicUrl = `${process.env.B2_ENDPOINT}/${bucketName}/${key}`;
-                }
+                const publicUrl = resolvePublicUrl(key);
 
                 // Attach properties to the file object for the controller to use
                 cb(null, {

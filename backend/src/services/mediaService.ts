@@ -1,4 +1,4 @@
-import { uploadFileToStorage, uploadFileToStorageStream, getPresignedUploadUrl } from '../lib/storage.js';
+import { uploadFileToStorage, uploadFileToStorageStream, getPresignedUploadUrl, resolvePublicUrl } from '../lib/storage.js';
 import { AppError } from '../utils/AppError.js';
 import { UploadMediaRequest, GetUploadUrlRequest } from '../schemas/mediaSchemas.js';
 
@@ -20,16 +20,7 @@ export class MediaService {
     async getUploadUrl(data: GetUploadUrlRequest) {
         const { mimeType, folder } = data;
         const result = await getPresignedUploadUrl(mimeType, folder);
-
-        const publicUrlBase = process.env.B2_PUBLIC_URL || process.env.B2_PUBLIC_URL_PREFIX;
-        const bucketName = process.env.B2_BUCKET;
-
-        let publicUrl;
-        if (publicUrlBase) {
-            publicUrl = `${publicUrlBase}/${result.key}`;
-        } else {
-            publicUrl = `${process.env.B2_ENDPOINT}/${bucketName}/${result.key}`;
-        }
+        const publicUrl = resolvePublicUrl(result.key);
 
         return {
             uploadUrl: result.url,
