@@ -5,6 +5,11 @@ const cleanString = z.preprocess(
     z.string().min(1).optional()
 );
 
+const requiredCleanString = z.preprocess(
+    (val) => (val === null || val === "" ? undefined : val),
+    z.string().min(1, "Prompt is required")
+);
+
 const cleanUrl = z.preprocess(
     (val) => (val === null || val === "" ? undefined : val),
     z.string().url().optional()
@@ -16,7 +21,7 @@ const cleanNumber = z.preprocess(
 );
 
 export const generateImageSchema = z.object({
-    prompt: z.string().min(1, "Prompt is required"),
+    prompt: requiredCleanString,
 });
 
 export const generateLrcSchema = z.object({
