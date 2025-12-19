@@ -10,6 +10,7 @@ import jobRoutes from './routes/jobRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
 import profileRoutes from './routes/profileRoutes.js';
 import feedRoutes from './routes/feedRoutes.js';
+import projectRoutes from './routes/projectRoutes.js';
 import * as paymentController from './controllers/paymentController.js';
 
 import { requestLogger } from './middleware/requestLogger.js';
@@ -69,6 +70,7 @@ app.use('/api/v1', jobRoutes);
 app.use('/api/v1/payment', paymentRoutes);
 app.use('/api/v1/profile', profileRoutes);
 app.use('/api/v1/feed', feedRoutes);
+app.use('/api/v1/projects', projectRoutes);
 
 app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({ status: 'ok' });

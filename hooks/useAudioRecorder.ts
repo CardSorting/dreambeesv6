@@ -83,29 +83,63 @@ export const useAudioRecorder = ({
                 // 2. Upload and Persist
                 if (user?.uid && projectData) {
                     try {
-                        // Upload temporarily disabled/missing service
-                        /*
-                        const publicUrl = await uploadVideoToStorage(blob);
-                        const project = await createProject(
-                            user.uid,
-                            `Video ${new Date().toLocaleDateString()}`,
-                            publicUrl,
-                            {
-                                style: projectData.style,
-                                aspectRatio: projectData.aspectRatio,
-                                duration: projectData.duration
-                            },
-                            { lrcContent: projectData.lrcContent },
-                            projectData.scenes
-                        );
-                        // await addToGallery(user.uid, project.id); // Gallery removed
-                        trackAction('projectSaved', { projectId: project.id });
-                        */
-                        console.warn("Storage service missing - video not uploaded");
+                        const token = await user.getIdToken();
+
+                        // Convert blob to base64
+                        const reader = new FileReader();
+                        reader.readAsDataURL(blob);
+                        reader.onloadend = async () => {
+                            const result = reader.result as string;
+                            const base64data = result.split(',')[1];
+
+                            try {
+                                // Upload Video
+                                const uploadRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'}/upload-media`, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Authorization': `Bearer ${token}`
+                                    },
+                                    body: JSON.stringify({
+                                        videoBase64: base64data,
+                                        mimeType: 'video/webm'
+                                    })
+                                });
+
+                                if (!uploadRes.ok) throw new Error('Video upload failed');
+                                const { url: videoUrl } = await uploadRes.json();
+
+                                // Create Project
+                                const projectRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1'}/projects`, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Authorization': `Bearer ${token}`
+                                    },
+                                    body: JSON.stringify({
+                                        userId: user.uid,
+                                        name: `Video ${new Date().toLocaleDateString()}`,
+                                        videoUrl,
+                                        style: projectData.style,
+                                        aspectRatio: projectData.aspectRatio,
+                                        duration: projectData.duration,
+                                        lrcContent: projectData.lrcContent,
+                                        scenes: projectData.scenes
+                                    })
+                                });
+
+                                if (!projectRes.ok) throw new Error('Project creation failed');
+                                const project = await projectRes.json();
+                                trackAction('projectSaved', { projectId: project.id });
+
+                            } catch (e: any) {
+                                console.error('Failed to save project:', e);
+                                setErrorMsg("Video saved locally, but upload failed: " + e.message);
+                                trackError('projectSaveFailed', e);
+                            }
+                        };
                     } catch (e: any) {
-                        console.error('Failed to save project:', e);
-                        setErrorMsg("Video saved locally, but upload failed: " + e.message);
-                        trackError('projectSaveFailed', e);
+                        console.error('Failed to prepare upload:', e);
                     }
                 }
 

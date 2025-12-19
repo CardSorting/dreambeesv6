@@ -32,19 +32,20 @@ export const getFeedVideos = async ({ limit = 10, cursor, genre }: FeedOptions) 
     const videos = await Promise.all(snapshot.docs.map(async (doc) => {
         const data = doc.data();
 
-        // Fetch user - Optimally this should be cached or batched, but reusing service logic for now
-        // A batched approach implies refactoring profileService or doing it here. 
-        // Given existing patterns, we'll fetch individually but concurrently.
-        const userProfile = await getUserProfile(data.userId);
+        let user = data.user;
 
-        const user = userProfile || {
-            id: data.userId,
-            username: 'unknown',
-            displayName: 'Unknown User',
-            avatarUrl: null,
-            bio: '',
-            createdAt: Date.now()
-        };
+        if (!user) {
+            // Fallback for legacy data without denormalized user
+            const userProfile = await getUserProfile(data.userId);
+            user = userProfile || {
+                id: data.userId,
+                username: 'unknown',
+                displayName: 'Unknown User',
+                avatarUrl: null,
+                bio: '',
+                createdAt: Date.now()
+            };
+        }
 
         return {
             id: doc.id,

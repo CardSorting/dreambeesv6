@@ -5,8 +5,15 @@ export const GENRES = [
     'All', 'Pop', 'Rock', 'Hip Hop', 'R&B', 'Country', 'Electronic', 'Jazz', 'Classical'
 ];
 
-export const getVideos = async (): Promise<{ videos: KaraokeVideo[], nextPageToken: string | null }> => {
-    return { videos: [], nextPageToken: null };
+export const getVideos = async (cursor?: string, limit: number = 10, genre: string = 'All'): Promise<{ videos: KaraokeVideo[], nextPageToken: string | null }> => {
+    const params = new URLSearchParams();
+    if (cursor) params.append('cursor', cursor);
+    if (limit) params.append('limit', limit.toString());
+    if (genre && genre !== 'All') params.append('genre', genre);
+
+    const response = await fetch(`${API_URL}/feed?${params.toString()}`);
+    if (!response.ok) throw new Error('Failed to fetch feed');
+    return response.json();
 };
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
