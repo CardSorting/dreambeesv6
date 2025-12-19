@@ -110,7 +110,6 @@ export const useAudioRecorder = ({
     };
 
     const { startRecording: startMediaRecording, stopRecording: stopMediaRecording, recordingState } = useRecording({
-        onStop: handleRecordingStop,
         onError: handleRecordingError
     });
 
@@ -153,9 +152,22 @@ export const useAudioRecorder = ({
         }
     };
 
-    const finishRecording = () => {
-        stopMediaRecording();
-        audioRef.current?.pause();
+    const finishRecording = async () => {
+        try {
+            audioRef.current?.pause();
+            setUiState(RecorderState.PROCESSING);
+
+            // Await the blob from the recorder
+            const blob = await stopMediaRecording();
+
+            // Now proceed with upload flow linearly
+            // (We reuse handleRecordingStop as it encapsulates the upload logic nicely)
+            await handleRecordingStop(blob);
+
+        } catch (err: any) {
+            console.error('[useAudioRecorder] Finish/Stop failed:', err);
+            handleRecordingError(err);
+        }
     };
 
     const retryState = () => {

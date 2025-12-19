@@ -18,6 +18,9 @@ export const useRecording = ({ onStop, onError }: UseRecordingProps = {}) => {
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
 
+    // Resolver for async stopRecording
+    const stopPromiseResolvers = useRef<{ resolve: (b: Blob) => void, reject: (e: Error) => void } | null>(null);
+
     // Use refs for callbacks to avoid stale closures in the MediaRecorder event listeners
     const onStopRef = useRef(onStop);
     const onErrorRef = useRef(onError);
@@ -60,9 +63,15 @@ export const useRecording = ({ onStop, onError }: UseRecordingProps = {}) => {
                 console.log('Final Blob size:', blob.size);
                 setRecordingState(RecordingState.STOPPED);
 
-                // Call the latest onStop callback from ref
+                // Call the latest onStop callback from ref (legacy/event support)
                 if (onStopRef.current) {
                     onStopRef.current(blob);
+                }
+
+                // Resolve any pending promise
+                if (stopPromiseResolvers.current) {
+                    stopPromiseResolvers.current.resolve(blob);
+                    stopPromiseResolvers.current = null;
                 }
             };
 
@@ -74,6 +83,13 @@ export const useRecording = ({ onStop, onError }: UseRecordingProps = {}) => {
                 if (onErrorRef.current) {
                     onErrorRef.current(error);
                 }
+
+                // Reject pending promise
+                if (stopPromiseResolvers.current) {
+                    stopPromiseResolvers.current.reject(error);
+                    stopPromiseResolvers.current = null;
+                }
+
                 trackError('recordingError', error);
             };
 
@@ -93,11 +109,21 @@ export const useRecording = ({ onStop, onError }: UseRecordingProps = {}) => {
         }
     }, []); // Empty dependency array because we use refs for everything that changes
 
-    const stopRecording = useCallback(() => {
-        if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-            mediaRecorderRef.current.stop();
-            // State update happens in onstop callback
-        }
+    const stopRecording = useCallback((): Promise<Blob> => {
+        return new Promise((resolve, reject) => {
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+                stopPromiseResolvers.current = { resolve, reject };
+                mediaRecorderRef.current.stop();
+            } else {
+                // Try to resolve with existing chunks if any, or reject
+                if (chunksRef.current.length > 0) {
+                    const blob = new Blob(chunksRef.current, { type: 'video/webm' }); // Fallback type
+                    resolve(blob);
+                } else {
+                    reject(new Error('Recorder not recording and no data'));
+                }
+            }
+        });
     }, []);
 
     const resetRecording = useCallback(() => {

@@ -27,7 +27,12 @@ We moved away from ad-hoc `try/catch` blocks in components/hooks to a dedicated 
 *   **Event-Driven**: Instead of just running on load, it now listens for the `online` window event.
 *   **Instant Recovery**: As soon as the user's connection returns, the recovery process kicks in immediately.
 
-### 4. Project Service (`services/data/projectService.ts`)
+### 4. Deterministic Recording Flow
+*   **Async/Await**: Refactored `useRecording` and `useAudioRecorder` to use Promises for the stop action.
+*   **Strict Sequencing**: The upload logic now *only* runs after the recording has successfully resolved a Blob, completely eliminating race conditions.
+*   **Linear Flow**: `await stopRecording()` -> `await uploadFromBlob()`. This guarantees the UI state perfectly matches the actual background process.
+
+### 5. Project Service (`services/data/projectService.ts`)
 *   **Separation of Concerns**: Extracted business logic from `useProjectSave` hook.
 *   **Responsibility**: strictly handles the mechanics of "Upload Video" -> "Create DB Record".
 
