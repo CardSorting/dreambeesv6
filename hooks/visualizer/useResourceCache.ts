@@ -1,12 +1,10 @@
 import { useRef, useEffect, useCallback } from 'react';
 import { Scene } from '../../types';
-import { wrapText } from '../../utils/visualizer/rendering';
 
 const MAX_IMAGE_CACHE = 15;
 
 export const useResourceCache = (scenes: Scene[], width: number) => {
     const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
-    const lyricCacheRef = useRef<Map<string, string[]>>(new Map());
 
     // Preload Images
     useEffect(() => {
@@ -37,23 +35,11 @@ export const useResourceCache = (scenes: Scene[], width: number) => {
         });
     }, [scenes]);
 
-    // Clear lyric cache on width change
-    useEffect(() => {
-        lyricCacheRef.current.clear();
-    }, [width]);
-
     const getImage = useCallback((url: string) => {
         const img = imageCacheRef.current.get(url);
         if (!img || !img.complete || img.naturalWidth === 0) return null;
         return img;
     }, []);
 
-    const getLayout = useCallback((id: string, text: string, maxWidth: number, ctx: CanvasRenderingContext2D) => {
-        if (lyricCacheRef.current.has(id)) return lyricCacheRef.current.get(id)!;
-        const lines = wrapText(ctx, text, maxWidth);
-        lyricCacheRef.current.set(id, lines);
-        return lines;
-    }, []);
-
-    return { getImage, getLayout };
+    return { getImage };
 };

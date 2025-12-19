@@ -15,7 +15,6 @@ interface RendererParams {
     audioRef?: React.RefObject<HTMLAudioElement>;
     watermarkText: string;
     getImage: (url: string) => HTMLImageElement | null;
-    getLayout: (id: string, text: string, maxWidth: number, ctx: CanvasRenderingContext2D) => string[];
 }
 
 export const useVisualizerRenderer = ({
@@ -28,8 +27,7 @@ export const useVisualizerRenderer = ({
     analyserRef,
     audioRef,
     watermarkText,
-    getImage,
-    getLayout
+    getImage
 }: RendererParams) => {
     const lastRenderTimeRef = useRef<number>(0);
     const engine = visualizerService.getEngine();
@@ -79,5 +77,5 @@ export const useVisualizerRenderer = ({
 
         animationFrameId = requestAnimationFrame(render);
         return () => cancelAnimationFrame(animationFrameId);
-    }, [width, height, watermarkText, getImage, getLayout]);
+    }, [width, height, watermarkText, getImage]);
 };

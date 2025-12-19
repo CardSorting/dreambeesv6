@@ -37,7 +37,7 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
   const scenesRef = useRef(scenes);
   const analyserRef = useRef(analyser);
 
-  const { getImage, getLayout } = useResourceCache(scenes, width);
+  const { getImage } = useResourceCache(scenes, width);
 
   // 1. Attempt OffscreenCanvas Rendering (World-Class Optimization)
   const { isOffscreenActive } = useOffscreenVisualizer({
@@ -62,8 +62,7 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
     analyserRef,
     audioRef,
     watermarkText,
-    getImage,
-    getLayout
+    getImage
   });
 
   useImperativeHandle(ref, () => ({
