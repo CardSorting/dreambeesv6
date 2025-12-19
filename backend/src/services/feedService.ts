@@ -44,6 +44,11 @@ export const getFeedVideos = async ({ limit = 10, cursor, genre }: FeedOptions) 
             try {
                 const data = doc.data();
 
+                // Filter out 16:9 videos
+                if (data.metadata?.aspectRatio === '16:9') {
+                    return null;
+                }
+
                 let user = data.user;
 
                 if (!user) {
