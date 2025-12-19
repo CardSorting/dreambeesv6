@@ -1,25 +1,23 @@
 import React from 'react';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { useProject } from '../contexts/ProjectContext';
 import VisualizerCanvas, { VisualizerHandle } from './VisualizerCanvas';
 import { Scene, LyricLine, RecorderState } from '../types';
 
 interface ExportViewProps {
-    aspectRatio: '16:9' | '9:16';
     visualizerRef: React.RefObject<VisualizerHandle>;
-    parsedLyrics: LyricLine[];
-    scenes: Scene[];
-    currentTime: number;
-    isPlaying: boolean;
     analyser: AnalyserNode | null;
     recorderState: RecorderState;
     startRecording: () => void;
-    setCurrentStep: (step: any) => void;
 }
 
 const ExportView: React.FC<ExportViewProps> = ({
-    aspectRatio, visualizerRef, parsedLyrics, scenes, currentTime, isPlaying, analyser,
-    recorderState, startRecording, setCurrentStep
+    visualizerRef, analyser,
+    recorderState, startRecording
 }) => {
+    const {
+        aspectRatio, parsedLyrics, scenes, currentTime, isPlaying, setCurrentStep
+    } = useProject();
 
     const containerClass = aspectRatio === '16:9'
         ? "relative w-[80vw] aspect-video"

@@ -1,111 +1,54 @@
 import React, { useRef, useEffect, useCallback, useState } from 'react';
-import {
-    AlertCircle,
-} from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 
 // Types
 import { RecorderState } from './types';
 
+// Context
+import { ProjectProvider, useProject } from './contexts/ProjectContext';
+
 // Components
-import KeySelection from './components/KeySelection';
-import UploadView from './components/UploadView';
-import ProcessingView from './components/ProcessingView';
-import StudioView from './components/StudioView';
-import ExportView from './components/ExportView';
+import CreationWizard from './components/CreationWizard';
 import CollectionsView from './components/CollectionsView';
+import AuthView from './components/AuthView';
+import KeySelection from './components/KeySelection';
+import { VisualizerHandle } from './components/VisualizerCanvas';
 
 // Hooks
-import { useProjectState } from './hooks/useProjectState';
 import { useAudioRecorder } from './hooks/useAudioRecorder';
 import { useMediaProcessing } from './hooks/useMediaProcessing';
 import { useObservability } from './hooks/useObservability';
 import { useAuth } from './hooks/useAuth';
+import { useAppOrchestration } from './hooks/useAppOrchestration';
 
-// Utils
-import { VisualizerHandle } from './components/VisualizerCanvas';
-import AuthView from './components/AuthView';
-
-const App: React.FC = () => {
+// Inner App Component that consumes context
+const AppContent: React.FC = () => {
     const { trackAction } = useObservability();
     const { user, loading: authLoading, signInWithGoogle, logout } = useAuth();
 
-    // 1. Centralized Project State
+    // Consume Project Context (only needed for simple UI flags now)
     const {
         currentStep, setCurrentStep,
-        audioSrc, setAudioSrc,
-        audioFile, setAudioFile,
-        lrcContent, setLrcContent,
-        parsedLyrics,
-        scenes, setScenes,
-        selectedStyle, setSelectedStyle,
-        aspectRatio, setAspectRatio,
-        hasApiKey, setHasApiKey
-    } = useProjectState();
+        hasApiKey, setHasApiKey,
+        audioFile,
+        audioSrc
+    } = useProject();
 
-    // 2. Transformed UI State (Playback)
-    const [isPlaying, setIsPlaying] = useState(false);
-    const [currentTime, setCurrentTime] = useState(0);
-    const [duration, setDuration] = useState(0);
-    const [volume, setVolume] = useState(1);
-    const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
-
-    // 3. Refs
-    const audioRef = useRef<HTMLAudioElement>(null);
-    const visualizerRef = useRef<VisualizerHandle>(null);
-    const audioContextRef = useRef<AudioContext | null>(null);
-    const sourceNodeRef = useRef<MediaElementAudioSourceNode | null>(null);
-
-    // --- Logic Orchestration ---
-
-    const initAudioSystem = useCallback(() => {
-        if (audioContextRef.current || !audioRef.current) return;
-        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-        const ctx = new AudioContextClass();
-        const analyserNode = ctx.createAnalyser();
-        analyserNode.fftSize = 256;
-        const source = ctx.createMediaElementSource(audioRef.current);
-        source.connect(analyserNode);
-        analyserNode.connect(ctx.destination);
-        audioContextRef.current = ctx;
-        sourceNodeRef.current = source;
-        setAnalyser(analyserNode);
-        trackAction('audioSystemInit');
-    }, [trackAction]);
-
-    // 4. Custom Hooks for Features
+    // Consume Orchestration Hook (All logic lives here)
     const {
-        startProcessing,
-        processingStatus,
-        errorMsg: processingError,
-        setErrorMsg: setProcessingError,
-        processSceneQueue
-    } = useMediaProcessing({
-        setLrcContent,
-        setScenes,
-        setCurrentStep,
-        selectedStyle
-    });
-
-    const {
-        recorderState,
-        startRecording,
-        finishRecording,
-        errorMsg: recorderError,
-        setErrorMsg: setRecorderError
-    } = useAudioRecorder({
-        audioRef,
-        visualizerRef,
-        audioContextRef,
-        sourceNodeRef,
-        initAudioSystem,
-        projectData: {
-            scenes,
-            lrcContent,
-            style: selectedStyle,
-            aspectRatio,
-            duration
-        }
-    });
+        // Refs
+        audioRef, visualizerRef, analyser,
+        // Actions
+        handleSelectKey, handleAudioUpload, togglePlay, handleReset,
+        // Errors
+        processingError, recorderError,
+        setProcessingError, setRecorderError,
+        // Status
+        processingStatus, recorderState,
+        // Access
+        startRecording, onReanalyze,
+        startProcessing
+    } = useAppOrchestration();
 
     const combinedError = processingError || recorderError;
 
@@ -123,87 +66,6 @@ const App: React.FC = () => {
         };
         checkKey();
     }, [setHasApiKey]);
-
-    // Sync Audio Playback
-    useEffect(() => {
-        const audio = audioRef.current;
-        if (!audio) return;
-
-        const updateTime = () => setCurrentTime(audio.currentTime);
-        const updateDuration = () => setDuration(audio.duration);
-        const onEnded = () => {
-            setIsPlaying(false);
-            if (recorderState === RecorderState.RECORDING) finishRecording();
-        };
-
-        audio.addEventListener('timeupdate', updateTime);
-        audio.addEventListener('loadedmetadata', updateDuration);
-        audio.addEventListener('ended', onEnded);
-        return () => {
-            audio.removeEventListener('timeupdate', updateTime);
-            audio.removeEventListener('loadedmetadata', updateDuration);
-            audio.removeEventListener('ended', onEnded);
-        };
-    }, [recorderState, finishRecording]);
-
-    // Sync Volume
-    useEffect(() => {
-        if (audioRef.current) audioRef.current.volume = volume;
-    }, [volume]);
-
-    // Image Generation Queue Effect
-    useEffect(() => {
-        const isGenerating = scenes.some(s => s.status === 'generating');
-        if (!isGenerating && scenes.length > 0) {
-            processSceneQueue(scenes);
-        }
-    }, [scenes, processSceneQueue]);
-
-    // --- Handlers ---
-
-    const handleSelectKey = async () => {
-        if ((window as any).aistudio) {
-            try {
-                await (window as any).aistudio.openSelectKey();
-                setHasApiKey(true);
-                trackAction('apiKeySelected');
-            } catch (e) {
-                console.error("Failed to select key", e);
-            }
-        }
-    };
-
-    const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-
-        setAudioFile(file);
-        setAudioSrc(URL.createObjectURL(file));
-        setCurrentTime(0);
-        setLrcContent("");
-        setScenes([]);
-        setCurrentStep('processing');
-
-        await startProcessing(file);
-    };
-
-    const togglePlay = async () => {
-        if (!audioRef.current) return;
-        if (!audioContextRef.current) initAudioSystem();
-        if (audioContextRef.current?.state === 'suspended') await audioContextRef.current.resume();
-
-        if (isPlaying) audioRef.current.pause();
-        else audioRef.current.play();
-        setIsPlaying(!isPlaying);
-        trackAction('togglePlay', { isPlaying: !isPlaying });
-    };
-
-    const handleReset = () => {
-        setCurrentStep('upload');
-        setProcessingError(null);
-        setRecorderError(null);
-        trackAction('resetToUpload');
-    };
 
     // --- Render ---
 
@@ -224,7 +86,7 @@ const App: React.FC = () => {
     }
 
     return (
-        <>
+        <div className="min-h-screen bg-slate-950 text-white font-sans selection:bg-indigo-500/30">
             <audio ref={audioRef} src={audioSrc || undefined} crossOrigin="anonymous" />
 
             {/* Global Actions Overlay */}
@@ -238,7 +100,7 @@ const App: React.FC = () => {
             </div>
 
             <div className="fixed top-6 left-6 z-[100] flex items-center gap-4">
-                {currentStep !== 'collections' && (
+                {currentStep !== 'collections' && currentStep !== 'studio' && currentStep !== 'export' && (
                     <button
                         onClick={() => setCurrentStep('collections')}
                         className="bg-white/5 hover:bg-white/10 text-white/60 hover:text-white px-4 py-2 rounded-lg text-sm font-medium transition-all backdrop-blur-md border border-white/5"
@@ -261,72 +123,37 @@ const App: React.FC = () => {
                 </div>
             )}
 
-            {currentStep === 'upload' && (
-                <UploadView
-                    selectedStyle={selectedStyle}
-                    setSelectedStyle={setSelectedStyle}
-                    aspectRatio={aspectRatio}
-                    setAspectRatio={setAspectRatio}
+            {currentStep === 'collections' ? (
+                <CollectionsView onBack={() => setCurrentStep('upload')} />
+            ) : (
+                <CreationWizard
                     onAudioUpload={handleAudioUpload}
-                    errorMsg={combinedError}
-                />
-            )}
-
-            {currentStep === 'processing' && (
-                <ProcessingView
                     processingStatus={processingStatus}
-                    selectedStyle={selectedStyle}
-                    errorMsg={combinedError}
-                    onReset={handleReset}
-                />
-            )}
-
-            {currentStep === 'studio' && (
-                <StudioView
-                    scenes={scenes}
-                    completedScenes={scenes.filter(s => s.status === 'completed').length}
-                    totalScenes={scenes.length}
-                    progressPercent={scenes.length > 0 ? (scenes.filter(s => s.status === 'completed').length / scenes.length) * 100 : 0}
-                    currentTime={currentTime}
-                    duration={duration}
-                    isPlaying={isPlaying}
-                    volume={volume}
-                    lrcContent={lrcContent}
-                    parsedLyrics={parsedLyrics}
-                    aspectRatio={aspectRatio}
+                    processingError={combinedError}
+                    onResetProcessing={() => {
+                        setCurrentStep('upload');
+                        setProcessingError(null);
+                        setRecorderError(null);
+                    }}
                     audioRef={audioRef}
                     visualizerRef={visualizerRef}
                     analyser={analyser}
-                    audioFile={audioFile}
-                    setAspectRatio={setAspectRatio}
-                    setCurrentStep={setCurrentStep}
                     togglePlay={togglePlay}
-                    setCurrentTime={setCurrentTime}
-                    setVolume={setVolume}
-                    setLrcContent={setLrcContent}
                     onReanalyze={() => audioFile && startProcessing(audioFile)}
-                />
-            )}
-
-            {currentStep === 'export' && (
-                <ExportView
-                    aspectRatio={aspectRatio}
-                    visualizerRef={visualizerRef}
-                    parsedLyrics={parsedLyrics}
-                    scenes={scenes}
-                    currentTime={currentTime}
-                    isPlaying={isPlaying}
-                    analyser={analyser}
                     recorderState={recorderState}
                     startRecording={startRecording}
-                    setCurrentStep={setCurrentStep}
                 />
             )}
+        </div>
+    );
+};
 
-            {currentStep === 'collections' && (
-                <CollectionsView onBack={() => setCurrentStep('upload')} />
-            )}
-        </>
+// Root Component
+const App: React.FC = () => {
+    return (
+        <ProjectProvider>
+            <AppContent />
+        </ProjectProvider>
     );
 };
 

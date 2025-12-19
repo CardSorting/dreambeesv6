@@ -1,5 +1,6 @@
 import React from 'react';
 import { Palette, Upload, AlertCircle, Monitor, Smartphone } from 'lucide-react';
+import { useProject } from '../contexts/ProjectContext';
 
 const ART_STYLES = [
     "Cinematic", "Anime", "Cyberpunk", "Watercolor",
@@ -8,22 +9,18 @@ const ART_STYLES = [
 ];
 
 interface UploadViewProps {
-    selectedStyle: string;
-    setSelectedStyle: (style: string) => void;
-    aspectRatio: '16:9' | '9:16';
-    setAspectRatio: (ar: '16:9' | '9:16') => void;
     onAudioUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
     errorMsg: string | null;
 }
 
 const UploadView: React.FC<UploadViewProps> = ({
-    selectedStyle,
-    setSelectedStyle,
-    aspectRatio,
-    setAspectRatio,
     onAudioUpload,
     errorMsg
 }) => {
+    const {
+        selectedStyle, setSelectedStyle,
+        aspectRatio, setAspectRatio
+    } = useProject();
     return (
         <div className="flex flex-col items-center justify-center min-h-[80vh] animate-in fade-in zoom-in-95 duration-700">
             <div className="text-center mb-10 relative">

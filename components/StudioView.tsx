@@ -1,43 +1,32 @@
 import React from 'react';
 import { Play, Pause, ArrowLeft, Monitor, Smartphone, ChevronRight, Loader2, Edit3, RefreshCw, AlertCircle, Image as ImageIcon } from 'lucide-react';
+import { useProject } from '../contexts/ProjectContext';
 import VisualizerCanvas, { VisualizerHandle } from './VisualizerCanvas';
 import { Scene, LyricLine } from '../types';
 import { formatTime } from '../utils/lrcParser';
 
 interface StudioViewProps {
-    scenes: Scene[];
-    completedScenes: number;
-    totalScenes: number;
-    progressPercent: number;
-    currentTime: number;
-    duration: number;
-    isPlaying: boolean;
-    volume: number;
-    lrcContent: string;
-    parsedLyrics: LyricLine[];
-    aspectRatio: '16:9' | '9:16';
     audioRef: React.RefObject<HTMLAudioElement>;
     visualizerRef: React.RefObject<VisualizerHandle>;
     analyser: AnalyserNode | null;
-    audioFile: File | null;
-
-    // Actions
-    setAspectRatio: (ar: '16:9' | '9:16') => void;
-    setCurrentStep: (step: any) => void;
     togglePlay: () => void;
-    setCurrentTime: (t: number) => void;
-    setVolume: (v: number) => void;
-    setLrcContent: (c: string) => void;
     onReanalyze: () => void;
 }
 
 const StudioView: React.FC<StudioViewProps> = ({
-    scenes, completedScenes, totalScenes, progressPercent,
-    currentTime, duration, isPlaying, volume,
-    lrcContent, parsedLyrics, aspectRatio,
-    audioRef, visualizerRef, analyser, audioFile,
-    setAspectRatio, setCurrentStep, togglePlay, setCurrentTime, setVolume, setLrcContent, onReanalyze
+    audioRef, visualizerRef, analyser, togglePlay, onReanalyze
 }) => {
+    const {
+        scenes,
+        currentTime, duration, isPlaying, volume,
+        lrcContent, parsedLyrics, aspectRatio, audioFile,
+        setAspectRatio, setCurrentStep, setCurrentTime, setVolume, setLrcContent
+    } = useProject();
+
+    // Derived State
+    const completedScenes = scenes.filter(s => s.status === 'completed').length;
+    const totalScenes = scenes.length;
+    const progressPercent = totalScenes > 0 ? (completedScenes / totalScenes) * 100 : 0;
 
     // Determine container size based on aspect ratio
     const containerClass = aspectRatio === '16:9'

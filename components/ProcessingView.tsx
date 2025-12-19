@@ -1,20 +1,21 @@
 import React from 'react';
 import { Sparkles, Music, Film, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { useProject } from '../contexts/ProjectContext';
 import StatusRow from './StatusRow';
 
 interface ProcessingViewProps {
     processingStatus: { lyrics: string; storyboard: string };
-    selectedStyle: string;
+    // selectedStyle moved to context
     errorMsg: string | null;
     onReset: () => void;
 }
 
 const ProcessingView: React.FC<ProcessingViewProps> = ({
     processingStatus,
-    selectedStyle,
     errorMsg,
     onReset
 }) => {
+    const { selectedStyle } = useProject();
     return (
         <div className="flex flex-col items-center justify-center min-h-[80vh] max-w-md mx-auto animate-in fade-in duration-500">
             <div className="w-16 h-16 mb-8 relative">
@@ -43,6 +44,12 @@ const ProcessingView: React.FC<ProcessingViewProps> = ({
                     <span className="text-sm">{errorMsg}</span>
                     <button onClick={onReset} className="text-xs bg-red-900/50 hover:bg-red-800 px-2 py-1 rounded">Try Again</button>
                 </div>
+            )}
+
+            {!errorMsg && (
+                <button onClick={onReset} className="mt-8 text-xs text-slate-500 hover:text-slate-300 transition-colors">
+                    Cancel & Go Back
+                </button>
             )}
         </div>
     );
