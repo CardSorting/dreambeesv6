@@ -20,6 +20,20 @@ export default defineConfig(({ mode }) => {
         'Cross-Origin-Opener-Policy': 'unsafe-none',
       },
     },
+    preview: {
+      port: 3000,
+      host: '0.0.0.0',
+      proxy: {
+        '/api': {
+          target: 'http://localhost:3001',
+          changeOrigin: true,
+          secure: false,
+        }
+      },
+      headers: {
+        'Cross-Origin-Opener-Policy': 'unsafe-none',
+      },
+    },
     plugins: [react(), tailwindcss()],
     define: {
       // 'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),

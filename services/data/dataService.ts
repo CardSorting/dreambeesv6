@@ -12,7 +12,12 @@ export const getVideos = async (cursor?: string, limit: number = 10, genre: stri
     if (genre && genre !== 'All') params.append('genre', genre);
 
     const response = await fetch(`${API_URL}/feed?${params.toString()}`);
-    if (!response.ok) throw new Error('Failed to fetch feed');
+    if (!response.ok) {
+        console.error(`Feed fetch failed: ${response.status} ${response.statusText} for URL ${API_URL}/feed?${params.toString()}`);
+        const text = await response.text();
+        console.error('Response body:', text);
+        throw new Error(`Failed to fetch feed: ${response.status} ${response.statusText}`);
+    }
     return response.json();
 };
 
