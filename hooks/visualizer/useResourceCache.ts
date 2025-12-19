@@ -19,6 +19,15 @@ export const useResourceCache = (scenes: Scene[], width: number) => {
 
                 const img = new Image();
                 img.crossOrigin = "anonymous";
+                img.onload = () => {
+                    if ('createImageBitmap' in window) {
+                        createImageBitmap(img).then(bitmap => {
+                            window.dispatchEvent(new CustomEvent('visualizer-image-loaded', {
+                                detail: { url: scene.imageUrl!, bitmap }
+                            }));
+                        });
+                    }
+                };
                 img.onerror = () => {
                     console.error(`Failed to load image: ${scene.imageUrl}`);
                 };

@@ -1,8 +1,8 @@
 import React, { useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { LyricLine, Scene } from '../types';
-import { useParticleSystem } from '../hooks/visualizer/useParticleSystem';
 import { useResourceCache } from '../hooks/visualizer/useResourceCache';
 import { useVisualizerRenderer } from '../hooks/visualizer/useVisualizerRenderer';
+import { useOffscreenVisualizer } from '../hooks/visualizer/useOffscreenVisualizer';
 
 interface VisualizerCanvasProps {
   lyrics: LyricLine[];
@@ -37,12 +37,23 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
   const scenesRef = useRef(scenes);
   const analyserRef = useRef(analyser);
 
-  const { renderParticles } = useParticleSystem(width, height);
   const { getImage, getLayout } = useResourceCache(scenes, width);
 
-  // Orchestrate rendering via the centralized renderer hook
-  useVisualizerRenderer({
+  // 1. Attempt OffscreenCanvas Rendering (World-Class Optimization)
+  const { isOffscreenActive } = useOffscreenVisualizer({
     canvasRef,
+    width,
+    height,
+    lyrics,
+    scenes,
+    currentTime,
+    analyser,
+    watermarkText
+  });
+
+  // 2. Fallback Main-Thread Renderer (only if Offscreen is not active)
+  useVisualizerRenderer({
+    canvasRef: isOffscreenActive ? { current: null } : canvasRef,
     width,
     height,
     currentTimeRef,
@@ -51,7 +62,6 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
     analyserRef,
     audioRef,
     watermarkText,
-    renderParticles,
     getImage,
     getLayout
   });
