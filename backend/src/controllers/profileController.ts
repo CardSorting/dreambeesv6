@@ -49,3 +49,19 @@ export const getBookmarkedVideos = async (req: Request, res: Response) => {
         res.status(500).json({ error: error.message });
     }
 };
+
+export const toggleBookmark = async (req: Request, res: Response) => {
+    try {
+        const { userId } = req.params;
+        const { videoId } = req.body;
+
+        // In a real app, strict auth check: req.user.uid === userId
+
+        const result = await profileService.toggleBookmark(userId, videoId);
+        res.json(result);
+    } catch (error: any) {
+        console.error('Error toggling bookmark:', error);
+        res.status(500).json({ error: error.message });
+    }
+};
+

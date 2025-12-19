@@ -1,33 +1,44 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
     // Deny all by default
     
-    // User profiles: Users can read/write their own profile
+    // User profiles: Public read, User write own
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == userId;
+
+      // Bookmarks subcollection
+      match /bookmarks/{videoId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // Subscriptions subcollection - Read only for user, write only by Backend (Admin SDK)
+      match /subscriptions/{subId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false; // server-side only
+      }
+    }
+
+    // Projects: Completed/Public projects are public read. Users can read/write their own.
+    match /projects/{projectId} {
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow read: if (resource.data.status == 'completed') || (request.auth != null && resource.data.userId == request.auth.uid);
+      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
+
+    // Collections: Users can read/write their own collections
+    // Public collections read is enabled if isPublic == true
+    match /collections/{collectionId} {
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow read: if (resource.data.isPublic == true) || (request.auth != null && resource.data.userId == request.auth.uid);
+      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
     }
 
     // Jobs: Users can read/write their own jobs
-    // Assuming jobs have a 'userId' field that matches auth.uid
     match /jobs/{jobId} {
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
       allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
     }
-
-    // Projects: Users can read/write their own projects
-    match /projects/{projectId} {
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
-    }
-
-    // Collections: Users can read/write their own collections
-    match /collections/{collectionId} {
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.isPublic == true);
-      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
-    }
-
   }
 }

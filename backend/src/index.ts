@@ -9,6 +9,7 @@ import geminiRoutes from './routes/geminiRoutes.js';
 import jobRoutes from './routes/jobRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
 import profileRoutes from './routes/profileRoutes.js';
+import feedRoutes from './routes/feedRoutes.js';
 import * as paymentController from './controllers/paymentController.js';
 
 import { requestLogger } from './middleware/requestLogger.js';
@@ -43,7 +44,7 @@ app.use(helmet({
 }));
 app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:5173', // Restrict origin in prod
-  methods: ['GET', 'POST'],
+  methods: ['GET', 'POST', 'PATCH', 'DELETE'], // Expanded methods
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID']
 }));
 
@@ -67,6 +68,7 @@ app.use('/api/v1', geminiRoutes);
 app.use('/api/v1', jobRoutes);
 app.use('/api/v1/payment', paymentRoutes);
 app.use('/api/v1/profile', profileRoutes);
+app.use('/api/v1/feed', feedRoutes);
 
 app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({ status: 'ok' });

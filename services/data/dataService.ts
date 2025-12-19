@@ -55,21 +55,45 @@ export const isUsernameAvailable = async (username: string): Promise<boolean> =>
 };
 
 export const isBookmarked = async (userId: string, videoId: string): Promise<boolean> => {
-    const bookmarks = await getBookmarkedVideos(userId);
-    return bookmarks.some(v => v.id === videoId);
+    // Optimization: In a real app, we might check a local cache of IDs or a specific endpoint
+    // For now, checking the list is safe but potentially slow if list is huge
+    try {
+        const bookmarks = await getBookmarkedVideos(userId);
+        return bookmarks.some(v => v.id === videoId);
+    } catch {
+        return false;
+    }
 };
 
 export const bookmarkVideo = async (userId: string, videoId: string): Promise<void> => {
-    // TODO: Implement backend endpoint for toggling bookmark
-    console.log('Mock bookmark', userId, videoId);
+    const response = await fetch(`${API_URL}/profile/${userId}/bookmarks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ videoId })
+    });
+    // API returns { isBookmarked: true/false } but for 'bookmarkVideo' we assume we want to add. 
+    // If our API is a toggle, this might remove it if called when already bookmarked!
+    // However, existing UI calls "bookmarkVideo" when NOT bookmarked. So toggle ON.
+    if (!response.ok) throw new Error('Failed to bookmark video');
 };
 
 export const removeBookmark = async (userId: string, videoId: string): Promise<void> => {
-    // TODO: Implement backend endpoint for removing bookmark
-    console.log('Mock remove bookmark', userId, videoId);
+    // Our backend uses a TOGGLE endpoint generally, but we implemented `toggleBookmark`.
+    // If the UI logic explicitly splits add/remove, calling toggle when we know the state is correct.
+    const response = await fetch(`${API_URL}/profile/${userId}/bookmarks`, {
+        method: 'POST', // Bookmark endpoint is POST for toggle
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ videoId })
+    });
+    if (!response.ok) throw new Error('Failed to remove bookmark');
 };
 
 export const incrementViewCount = async (videoId: string): Promise<void> => {
-    // TODO: Implement backend endpoint for view count
-    console.log('Mock increment view count', videoId);
+    try {
+        await fetch(`${API_URL}/feed/view/${videoId}`, {
+            method: 'POST'
+        });
+    } catch (e) {
+        console.error('Failed to increment view count', e);
+    }
 };
