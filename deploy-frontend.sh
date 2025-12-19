@@ -15,6 +15,6 @@ gcloud run deploy $SERVICE_NAME \
   --region $REGION \
   --allow-unauthenticated \
   --port 8080 \
-  --build-arg VITE_API_URL="https://dreambees-backend-142624787797.us-central1.run.app"
+  --build-arg VITE_API_URL="https://dreambees-backend-142624787797.us-central1.run.app/api"
 
 echo "Frontend Deployment complete!"

@@ -1,4 +1,24 @@
-const API_BASE_URL = '/api'; // Proxied by Vite
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+
+async function handleResponse(response: Response, errorMessage: string) {
+  if (!response.ok) {
+    let errorDetail = '';
+    try {
+      const contentType = response.headers.get('content-type');
+      if (contentType && contentType.includes('application/json')) {
+        const errorData = await response.json();
+        errorDetail = errorData.error || errorData.message || '';
+      } else {
+        const text = await response.text();
+        errorDetail = `Response was not JSON (Type: ${contentType}). First 100 chars: ${text.substring(0, 100)}`;
+      }
+    } catch (e) {
+      errorDetail = 'Could not parse error response';
+    }
+    throw new Error(`${errorMessage}: ${response.status} ${response.statusText}. ${errorDetail}`);
+  }
+  return response.json();
+}
 
 export const generateBackgroundImage = async (prompt: string): Promise<string> => {
   const response = await fetch(`${API_BASE_URL}/generate-image`, {
@@ -7,12 +27,7 @@ export const generateBackgroundImage = async (prompt: string): Promise<string> =
     body: JSON.stringify({ prompt }),
   });
 
-  if (!response.ok) {
-    const errorData = await response.json();
-    throw new Error(errorData.error || 'Failed to generate image');
-  }
-
-  const data = await response.json();
+  const data = await handleResponse(response, 'Failed to generate image');
   return data.imageUrl;
 };
 
@@ -23,12 +38,7 @@ export const generateLrcFromAudio = async (audioBase64: string, mimeType: string
     body: JSON.stringify({ audioBase64, mimeType }),
   });
 
-  if (!response.ok) {
-    const errorData = await response.json();
-    throw new Error(errorData.error || 'Failed to generate LRC');
-  }
-
-  const data = await response.json();
+  const data = await handleResponse(response, 'Failed to generate LRC');
   return data.lrc;
 };
 
@@ -39,12 +49,7 @@ export const generateStoryboardFromAudio = async (audioBase64: string, mimeType:
     body: JSON.stringify({ audioBase64, mimeType, style }),
   });
 
-  if (!response.ok) {
-    const errorData = await response.json();
-    throw new Error(errorData.error || 'Failed to generate storyboard');
-  }
-
-  const data = await response.json();
+  const data = await handleResponse(response, 'Failed to generate storyboard');
   return data.scenes;
 };
 
@@ -55,11 +60,6 @@ export const generateLrcFromText = async (rawText: string, songDuration: number)
     body: JSON.stringify({ textData: rawText, songDuration }),
   });
 
-  if (!response.ok) {
-    const errorData = await response.json();
-    throw new Error(errorData.error || 'Failed to generate LRC from text');
-  }
-
-  const data = await response.json();
+  const data = await handleResponse(response, 'Failed to generate LRC from text');
   return data.lrc;
 };
