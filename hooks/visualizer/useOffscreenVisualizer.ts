@@ -12,6 +12,9 @@ interface OffscreenParams {
     watermarkText: string;
 }
 
+// Import worker using Vite's syntax
+import VisualizerWorker from './visualizer.worker?worker';
+
 export const isOffscreenSupported = () => typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
 
 export const useOffscreenVisualizer = ({
@@ -30,13 +33,8 @@ export const useOffscreenVisualizer = ({
     useEffect(() => {
         if (!supported || !canvasRef.current || workerRef.current) return;
 
-        // Initialize Worker - Using a Blob to ensure it works across all environments easily
-        // We'll fetch the worker source or just provide the core logic if small enough.
-        // For this implementation, we'll assume the worker is available at a standard path 
-        // or we'd bundle it. To be world-class, we'll use a local script path.
-
         try {
-            const worker = new Worker('/scripts/visualizerWorker.js');
+            const worker = new VisualizerWorker();
             workerRef.current = worker;
 
             const offscreen = canvasRef.current.transferControlToOffscreen();
@@ -57,15 +55,26 @@ export const useOffscreenVisualizer = ({
                     payload: { url: e.detail.url, bitmap: e.detail.bitmap }
                 }, [e.detail.bitmap]);
             };
+
+            const handleImageRemoved = (e: any) => {
+                worker.postMessage({
+                    type: 'REMOVE_BITMAP',
+                    payload: { url: e.detail.url }
+                });
+            };
+
             window.addEventListener('visualizer-image-loaded', handleImageLoaded);
+            window.addEventListener('visualizer-image-removed', handleImageRemoved);
 
             return () => {
                 window.removeEventListener('visualizer-image-loaded', handleImageLoaded);
+                window.removeEventListener('visualizer-image-removed', handleImageRemoved);
                 worker.terminate();
                 workerRef.current = null;
             };
         } catch (err) {
             console.warn("OffscreenCanvas worker failed to initialize:", err);
+            workerRef.current = null;
         }
     }, []);
 

@@ -37,7 +37,7 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
   const scenesRef = useRef(scenes);
   const analyserRef = useRef(analyser);
 
-  const { getImage } = useResourceCache(scenes, width);
+  const { getImage } = useResourceCache(scenes, currentTime, width);
   const offscreenSupported = isOffscreenSupported();
 
   // 1. Attempt OffscreenCanvas Rendering (World-Class Optimization)
