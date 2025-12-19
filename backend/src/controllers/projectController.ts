@@ -41,7 +41,7 @@ export const createProject = async (req: Request, res: Response) => {
             },
             metadata: {
                 style: style || 'Cinematic',
-                aspectRatio: aspectRatio || '16:9',
+                aspectRatio: aspectRatio,
                 duration: duration || 0
             },
             scenes: scenes || [],

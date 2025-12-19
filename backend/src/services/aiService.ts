@@ -26,10 +26,13 @@ class AiService {
         }
     }
 
-    async generateImage(prompt: string, requestId?: string, aspectRatio: string = "16:9") {
+    async generateImage(prompt: string, requestId?: string, aspectRatio?: string) {
+        logger.info("AiService.generateImage called", { requestId, data: { aspectRatio, prompt } });
         // Validate aspect ratio against supported values
         const validRatios = ["1:1", "3:4", "4:3", "9:16", "16:9"];
-        const ratio = validRatios.includes(aspectRatio) ? aspectRatio : "16:9";
+        const ratio = (aspectRatio && validRatios.includes(aspectRatio)) ? aspectRatio : "16:9";
+
+        // logger.info("Using aspect ratio", { requestId, ratio });
 
         const response = await this.ai.models.generateContent({
             model: 'gemini-3-pro-image-preview',
