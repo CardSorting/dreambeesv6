@@ -81,7 +81,7 @@ export const handleWebhook = async (req: Request, res: Response) => {
         return res.status(400).send('Webhook Error: Missing signature or secret');
     }
 
-    let event;
+    let event: Stripe.Event;
 
     try {
         event = paymentService.constructEvent(req.body, sig as string, endpointSecret);
@@ -92,45 +92,12 @@ export const handleWebhook = async (req: Request, res: Response) => {
 
     // Handle the event
     try {
-        switch (event.type) {
-            case 'checkout.session.completed': {
-                const session = event.data.object as any;
-                if (session.client_reference_id && session.customer) {
-                    await paymentService.updateUserWithStripeCustomerId(session.client_reference_id, session.customer as string);
-                }
-
-                if (session.subscription) {
-                    const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
-                    const subscription = await paymentService.getSubscription(subId);
-                    await paymentService.updateSubscriptionStatus(subscription, session.customer as string);
-                }
-                break;
-            }
-            case 'invoice.paid': {
-                const invoice = event.data.object as any;
-                if (invoice.subscription && invoice.customer) {
-                    const subId = typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription.id;
-                    const subscription = await paymentService.getSubscription(subId);
-                    await paymentService.updateSubscriptionStatus(subscription, invoice.customer as string);
-                }
-                break;
-            }
-            case 'customer.subscription.updated':
-            case 'customer.subscription.deleted': {
-                const subscription = event.data.object as any;
-                // customerId is on subscription.customer
-                await paymentService.updateSubscriptionStatus(subscription, subscription.customer as string);
-                break;
-            }
-            default:
-            // console.log(`Unhandled event type ${event.type}`);
-        }
+        await paymentService.processWebhookEvent(event);
+        res.json({ received: true });
     } catch (error: any) {
         console.error(`Error processing webhook event ${event.type}:`, error);
-        // Do not return 500 here, or Stripe will retry. Log and return 200/400 depending on if it's retryable.
-        // Usually we return 200 to acknowledge receipt even if processing failed slightly, unless we want retry.
-        // For now, let's just log.
+        // Return 500 to let Stripe retry if it's a transient error
+        // Or 200 if we want to suppress retries for specific logic errors handled inside service
+        res.status(500).json({ error: 'Processing failed' });
     }
-
-    res.json({ received: true });
 };

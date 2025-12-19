@@ -80,8 +80,118 @@ export const updateSubscriptionStatus = async (subscription: Stripe.Subscription
         priceId: subscription.items.data[0].price.id,
         currentPeriodEnd: new Date(subAny.current_period_end * 1000),
         cancelAtPeriodEnd: subscription.cancel_at_period_end,
-        customerId: customerId
+        customerId: customerId,
+        items: subscription.items.data.map(item => ({
+            id: item.id,
+            priceId: item.price.id,
+            quantity: item.quantity
+        })),
+        tier: getTierFromPriceId(subscription.items.data[0].price.id) // Helper to determine tier
     };
 
     await db.collection('users').doc(userId).collection('subscriptions').doc(subscription.id).set(subscriptionData, { merge: true });
+
+    // Also update the main user document with the active subscription info for easier access
+    if (subscription.status === 'active' || subscription.status === 'trialing') {
+        const tier = getTierFromPriceId(subscription.items.data[0].price.id);
+        await db.collection('users').doc(userId).set({
+            subscriptionStatus: subscription.status,
+            subscriptionTier: tier,
+            subscriptionId: subscription.id
+        }, { merge: true });
+    } else {
+        // If subscription is not active, we might want to downgrade/remove status on user doc, 
+        // but be careful not to overwrite if they have another active sub. 
+        // For now, let's just update if the ID matches what's there
+        const userData = userDoc.data();
+        if (userData?.subscriptionId === subscription.id) {
+            await db.collection('users').doc(userId).set({
+                subscriptionStatus: subscription.status,
+            }, { merge: true });
+        }
+    }
 }
+
+const getTierFromPriceId = (priceId: string): string => {
+    // Map your Stripe Price IDs to logical tiers
+    // Ideally this config should be shared or env var based
+    const PRICE_IDS = {
+        PRO_MONTHLY: process.env.STRIPE_PRICE_PRO_MONTHLY,
+        PREMIUM_MONTHLY: process.env.STRIPE_PRICE_PREMIUM_MONTHLY,
+    };
+
+    if (priceId === PRICE_IDS.PRO_MONTHLY) return 'pro';
+    if (priceId === PRICE_IDS.PREMIUM_MONTHLY) return 'premium';
+    return 'basic'; // Default or unknown
+};
+
+export const processWebhookEvent = async (event: Stripe.Event) => {
+    const eventId = event.id;
+    const eventType = event.type;
+
+    // Idempotency check
+    const eventRef = db.collection('webhookEvents').doc(eventId);
+    const eventDoc = await eventRef.get();
+
+    if (eventDoc.exists) {
+        console.log(`Event ${eventId} already processed.`);
+        return;
+    }
+
+    try {
+        switch (eventType) {
+            case 'checkout.session.completed': {
+                const session = event.data.object as Stripe.Checkout.Session;
+                if (session.client_reference_id && session.customer) {
+                    await updateUserWithStripeCustomerId(session.client_reference_id, session.customer as string);
+                }
+
+                if (session.subscription) {
+                    const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
+                    const subscription = await getSubscription(subId);
+                    await updateSubscriptionStatus(subscription, session.customer as string);
+                }
+                break;
+            }
+            case 'invoice.paid': {
+                const invoice = event.data.object as any;
+                if (invoice.subscription && invoice.customer) {
+                    const subId = typeof invoice.subscription === 'string' ? invoice.subscription : invoice.subscription.id;
+                    const subscription = await getSubscription(subId);
+                    await updateSubscriptionStatus(subscription, invoice.customer as string);
+                }
+                break;
+            }
+            case 'customer.subscription.updated':
+            case 'customer.subscription.deleted': {
+                const subscription = event.data.object as Stripe.Subscription;
+                // customerId is on subscription.customer
+                await updateSubscriptionStatus(subscription, subscription.customer as string);
+                break;
+            }
+            case 'invoice.payment_failed': {
+                const invoice = event.data.object as Stripe.Invoice;
+                const customerId = invoice.customer as string;
+                console.warn(`Payment failed for customer ${customerId}, invoice ${invoice.id}`);
+                // Optional: Notify user or update status to 'past_due' if not already
+                break;
+            }
+            default:
+                console.log(`Unhandled event type ${eventType}`);
+        }
+
+        // Record successful processing
+        await eventRef.set({
+            processedAt: new Date(),
+            type: eventType,
+            status: 'success'
+        });
+
+    } catch (error: any) {
+        console.error(`Error processing event ${eventId}:`, error);
+        // Record failure if we want to track it, but maybe we want to retry?
+        // If we record it here, we might block retries if we check existence first.
+        // Strategy: Only record 'success' in webhookEvents. If it fails, we throw/log and let Stripe retry.
+        throw error;
+    }
+};
