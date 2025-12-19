@@ -1,5 +1,5 @@
 import React from 'react';
-import { Palette, Upload, AlertCircle } from 'lucide-react';
+import { Palette, Upload, AlertCircle, Monitor, Smartphone } from 'lucide-react';
 
 const ART_STYLES = [
     "Cinematic", "Anime", "Cyberpunk", "Watercolor",
@@ -10,6 +10,8 @@ const ART_STYLES = [
 interface UploadViewProps {
     selectedStyle: string;
     setSelectedStyle: (style: string) => void;
+    aspectRatio: '16:9' | '9:16';
+    setAspectRatio: (ar: '16:9' | '9:16') => void;
     onAudioUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
     errorMsg: string | null;
 }
@@ -17,6 +19,8 @@ interface UploadViewProps {
 const UploadView: React.FC<UploadViewProps> = ({
     selectedStyle,
     setSelectedStyle,
+    aspectRatio,
+    setAspectRatio,
     onAudioUpload,
     errorMsg
 }) => {
@@ -32,6 +36,36 @@ const UploadView: React.FC<UploadViewProps> = ({
                 </p>
             </div>
 
+            {/* Aspect Ratio Selector */}
+            <div className="w-full max-w-2xl mb-6">
+                <div className="flex items-center gap-2 mb-3 text-slate-300 font-medium px-1">
+                    <Monitor className="w-4 h-4 text-indigo-400" />
+                    <span>Select Aspect Ratio</span>
+                </div>
+                <div className="flex gap-3">
+                    <button
+                        onClick={() => setAspectRatio('16:9')}
+                        className={`flex-1 px-6 py-4 rounded-xl border text-sm font-medium transition-all flex items-center justify-center gap-3 ${aspectRatio === '16:9'
+                            ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-500/25'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800 hover:border-slate-700'
+                            }`}
+                    >
+                        <Monitor className="w-5 h-5" />
+                        <span>16:9 Landscape</span>
+                    </button>
+                    <button
+                        onClick={() => setAspectRatio('9:16')}
+                        className={`flex-1 px-6 py-4 rounded-xl border text-sm font-medium transition-all flex items-center justify-center gap-3 ${aspectRatio === '9:16'
+                            ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-500/25'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800 hover:border-slate-700'
+                            }`}
+                    >
+                        <Smartphone className="w-5 h-5" />
+                        <span>9:16 Portrait</span>
+                    </button>
+                </div>
+            </div>
+
             {/* Style Selector */}
             <div className="w-full max-w-2xl mb-8">
                 <div className="flex items-center gap-2 mb-3 text-slate-300 font-medium px-1">
@@ -44,8 +78,8 @@ const UploadView: React.FC<UploadViewProps> = ({
                             key={style}
                             onClick={() => setSelectedStyle(style)}
                             className={`px-4 py-3 rounded-xl border text-sm font-medium transition-all ${selectedStyle === style
-                                    ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-500/25'
-                                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800 hover:border-slate-700'
+                                ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-500/25'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800 hover:border-slate-700'
                                 }`}
                         >
                             {style}

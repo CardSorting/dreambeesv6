@@ -23,9 +23,9 @@ const getB2Client = () => {
 };
 
 export const uploadFileToStorage = async (base64Data: string, mimeType: string, folder: string = 'generated'): Promise<string> => {
-    const bucketName = process.env.B2_BUCKET_NAME;
+    const bucketName = process.env.B2_BUCKET;
     if (!bucketName) {
-        throw new Error('B2_BUCKET_NAME not configured');
+        throw new Error('B2_BUCKET not configured');
     }
 
     const s3 = getB2Client();
@@ -46,8 +46,9 @@ export const uploadFileToStorage = async (base64Data: string, mimeType: string, 
 
     await upload.done();
 
-    if (process.env.B2_PUBLIC_URL_PREFIX) {
-        return `${process.env.B2_PUBLIC_URL_PREFIX}/${fileName}`;
+    const publicUrlBase = process.env.B2_PUBLIC_URL || process.env.B2_PUBLIC_URL_PREFIX;
+    if (publicUrlBase) {
+        return `${publicUrlBase}/${fileName}`;
     }
 
     return `${process.env.B2_ENDPOINT}/${bucketName}/${fileName}`;

@@ -28,7 +28,7 @@ RUN printf "server {\n\
     add_header Cross-Origin-Opener-Policy unsafe-none;\n\
     add_header X-Frame-Options SAMEORIGIN;\n\
     add_header X-Content-Type-Options nosniff;\n\
-    add_header X-XSS-Protection "1; mode=block";\n\
+    add_header X-XSS-Protection '1; mode=block';\n\
     }\n\
     }\n" > /etc/nginx/conf.d/default.conf
 

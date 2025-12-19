@@ -265,6 +265,8 @@ const App: React.FC = () => {
                 <UploadView
                     selectedStyle={selectedStyle}
                     setSelectedStyle={setSelectedStyle}
+                    aspectRatio={aspectRatio}
+                    setAspectRatio={setAspectRatio}
                     onAudioUpload={handleAudioUpload}
                     errorMsg={combinedError}
                 />

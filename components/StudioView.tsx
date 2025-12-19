@@ -124,21 +124,6 @@ const StudioView: React.FC<StudioViewProps> = ({
                         <button onClick={() => setCurrentStep('upload')} className="flex items-center gap-2 text-slate-500 hover:text-white transition-colors text-sm">
                             <ArrowLeft className="w-4 h-4" /> Start Over
                         </button>
-                        <div className="h-4 w-px bg-slate-800"></div>
-                        <div className="flex bg-slate-800/50 rounded-lg p-0.5">
-                            <button
-                                onClick={() => setAspectRatio('16:9')}
-                                className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-2 transition-all ${aspectRatio === '16:9' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-400 hover:text-slate-200'}`}
-                            >
-                                <Monitor className="w-3 h-3" /> 16:9
-                            </button>
-                            <button
-                                onClick={() => setAspectRatio('9:16')}
-                                className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-2 transition-all ${aspectRatio === '9:16' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-400 hover:text-slate-200'}`}
-                            >
-                                <Smartphone className="w-3 h-3" /> 9:16
-                            </button>
-                        </div>
                     </div>
 
                     <div className="font-semibold text-slate-200 text-sm tracking-wide flex items-center gap-2">
