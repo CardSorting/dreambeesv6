@@ -1,3 +1,8 @@
+export type ProcessStatus = 'idle' | 'loading' | 'success' | 'error';
+export type AspectRatio = '16:9' | '9:16';
+export type AppStep = 'upload' | 'processing' | 'studio' | 'export';
+export type AppView = 'feed' | 'discovery' | 'profile' | 'create' | 'pricing';
+
 export interface LyricLine {
   time: number; // Time in seconds
   text: string;
@@ -25,7 +30,7 @@ export enum RecorderState {
   COMPLETED = 'COMPLETED',
 }
 
-export interface UserProfile {
+export interface UserProfile { // Keeping for backward compat if needed, but we should align with User
   uid: string;
   email: string | null;
   displayName: string | null;
@@ -55,14 +60,69 @@ export interface Project {
   updatedAt: any; // Firestore Timestamp
 }
 
-export interface Collection {
+
+
+// --- Types from Frontend ---
+
+export interface User {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  bio: string;
+  createdAt: number;
+  subscriptionTier?: 'free' | 'pro' | 'premium';
+  subscriptionStatus?: 'active' | 'canceled' | 'past_due' | 'trialing' | 'incomplete' | 'incomplete_expired' | 'unpaid';
+}
+
+export interface KaraokeVideo {
   id: string;
   userId: string;
-  name: string;
-  description?: string;
-  projectIds: string[]; // IDs of projects included in this collection
-  thumbnailUrl?: string | null;
-  isPublic: boolean;
-  createdAt: any; // Firestore Timestamp
-  updatedAt: any; // Firestore Timestamp
+  user: User;
+  audioUrl: string;
+  thumbnailUrl: string | null;
+  title: string;
+  lyrics: LyricLine[];
+  scenes: Scene[];
+  duration: number;
+  viewCount: number;
+  createdAt: number;
+  genre: string;
 }
+
+export type SubscriptionTier = 'free' | 'pro' | 'premium';
+export type SubscriptionStatus = 'active' | 'canceled' | 'past_due' | 'trialing' | 'incomplete' | 'incomplete_expired' | 'unpaid';
+
+export interface Subscription {
+  id: string;
+  userId: string;
+  status: SubscriptionStatus;
+  tier: SubscriptionTier;
+  currentPeriodStart: number;
+  currentPeriodEnd: number;
+  cancelAtPeriodEnd: boolean;
+
+  stripeSubscriptionId?: string;
+  stripeCustomerId?: string;
+}
+
+export interface PricingFeature {
+  text: string;
+  included: boolean;
+  highlight?: boolean;
+  tooltip?: string;
+}
+
+export interface PricingTier {
+  id: string;
+  name: string;
+  tier: SubscriptionTier;
+  price: number;
+  priceId: string;
+  currency: string;
+  interval: 'month' | 'year';
+  features: PricingFeature[];
+  popular?: boolean;
+  savings?: string;
+}
+

@@ -12,6 +12,8 @@ const getClient = () => {
 };
 
 import { uploadFileToStorage } from '../lib/storage.js';
+import { STYLE_CINEMATOGRAPHY } from '../config/styles.js';
+
 
 export const generateImage = async (req: RequestWithId, res: Response) => {
     const requestId = req.id;
@@ -26,7 +28,8 @@ export const generateImage = async (req: RequestWithId, res: Response) => {
         // Using Gemini 2.5 Flash Image for multimodal image generation
         const response = await ai.models.generateContent({
             model: 'gemini-2.5-flash-image',
-            contents: `Create a high-quality cinematic wallpaper. Style: ${prompt}. No text, no watermarks, professional photography, 4k.`
+            // Dynamic wrapper based on keywords. If "Pixel Art", remove "photorealistic".
+            contents: `Generate a music video shot. Style: ${prompt}. Cinematic composition, 8k, detailed. If the style implies a specific medium (e.g. pixel art, watercolor), strictly adhere to that medium's look.`
         });
 
         for (const part of response.candidates?.[0]?.content?.parts || []) {
@@ -131,10 +134,7 @@ export const generateStoryboard = async (req: RequestWithId, res: Response) => {
 
         const ai = getClient();
 
-        let stylePrompt = style;
-        if (style === "Kawaii MEOWACC") {
-            stylePrompt = "MEOWACC style: playful, kawaii-tech visual language blending pastel Y2K internet aesthetics with cozy cat-themed charm. Early-2000s web culture reborn, soft gradients, bubbly shapes, expressive neko energy. Pastel color palettes (pinks, blues, lavenders, creams), rounded shapes, soft glow effects, sparkles. Cat motifs (ears, paws, whiskers) as visual accents.";
-        }
+        const styleConfig = STYLE_CINEMATOGRAPHY[style] || STYLE_CINEMATOGRAPHY["Cinematic"];
 
         const response = await ai.models.generateContent({
             model: 'gemini-2.5-flash',
@@ -142,14 +142,16 @@ export const generateStoryboard = async (req: RequestWithId, res: Response) => {
                 parts: [
                     {
                         text: `Listen to this song. Break it down into 8 to 12 distinct musical sections (e.g., Intro, Verse 1, Chorus, Bridge, Outro) based on mood/tempo changes. 
+                        You are a WORLD-CLASS MUSIC VIDEO DIRECTOR specializing in ${style} visual aesthetics.
                         For each section, provide:
                         1. 'time': Start time in seconds (number).
                         2. 'description': Name of section (string).
-                        3. 'prompt': A highly descriptive, artistic visual prompt for an image generator that captures the mood of this specific section.
+                        3. 'prompt': A highly descriptive, artistic video prompt. STRUCTURE: [Main Subject & Action], [Environment & Atmosphere], [Camera & Lens], [Lighting & Color].
                         
                         GUIDELINES:
-                        - VISUAL STYLE: ${stylePrompt}. 8k resolution, high fidelity.
-                        - CAMERA WORK: Vary camera angles significantly between sections. Use keywords like "Wide establishing shot", "Extreme close-up", "Dutch angle", "Overhead drone shot", "Low angle looking up".
+                        - VISUAL STYLE: ${style}. TECH SPECS: ${styleConfig}.
+                        - CAMERA & LENS: Specify lens type (e.g., "35mm anamorphic", "16mm wide angle", "85mm portrait"). Describe camera movement (e.g., "dolly zoom", "handheld tracking", "slow pan").
+                        - LIGHTING: Specify lighting setup (e.g., "neon rim light", "volumetric fog", "rembrandt lighting", "harsh strobe").                        - MOTION: Describe movement within the frame (e.g., "dancing", "running", "rain falling", "lights flashing").
                         - PROGRESSION: The visual intensity should match the song's energy.
                         - THEME: Maintain a cohesive narrative theme but change the perspective and environment dynamics.
                         

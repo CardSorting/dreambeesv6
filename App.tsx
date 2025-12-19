@@ -1,60 +1,63 @@
-import React, { useRef, useEffect, useCallback, useState } from 'react';
-import { AlertCircle } from 'lucide-react';
-
-// Types
-import { RecorderState } from './types';
+import React, { useState, useEffect } from 'react';
+import { AlertCircle, Key } from 'lucide-react';
 
 // Context
 import { ProjectProvider, useProject } from './contexts/ProjectContext';
-
-// Components
-import CreationWizard from './components/CreationWizard';
-import CollectionsView from './components/CollectionsView';
-import AuthView from './components/AuthView';
-import KeySelection from './components/KeySelection';
-import { VisualizerHandle } from './components/VisualizerCanvas';
-
-// Hooks
-import { useAudioRecorder } from './hooks/useAudioRecorder';
-import { useMediaProcessing } from './hooks/useMediaProcessing';
-import { useObservability } from './hooks/useObservability';
 import { useAuth } from './hooks/useAuth';
 import { useAppOrchestration } from './hooks/useAppOrchestration';
+import { useVideoFeed } from './hooks/useVideoFeed';
 
-// Inner App Component that consumes context
+// Components
+import Navigation from './components/Navigation';
+import Feed from './components/Feed';
+import DiscoveryPage from './components/DiscoveryPage';
+import ProfilePage from './components/ProfilePage';
+import PricingPage from './components/PricingPage';
+import CreationWizard from './components/CreationWizard';
+import AuthView from './components/AuthView';
+import AuthModal from './components/AuthModal';
+
+
+// Types
+import { AppView, KaraokeVideo } from './types';
+import { getVideos, getUserVideos } from './services/data/dataService';
+
 const AppContent: React.FC = () => {
-    const { trackAction } = useObservability();
-    const { user, loading: authLoading, signInWithGoogle, logout } = useAuth();
+    const { user, loading: authLoading, signInWithGoogle } = useAuth();
+    const [hasApiKey, setHasApiKey] = useState(false);
+    const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
-    // Consume Project Context (only needed for simple UI flags now)
+    // Main infinite feed hook
+    const mainFeed = useVideoFeed('All');
+
+    // Main app view state
+    const [currentView, setCurrentView] = useState<AppView | 'user_feed'>('feed');
+    const [profileUserId, setProfileUserId] = useState<string | null>(null);
+
+    // For user profiles or static lists
+    const [staticVideos, setStaticVideos] = useState<KaraokeVideo[]>([]);
+    const [initialVideoId, setInitialVideoId] = useState<string | null>(null);
+
+    // Project Logic (Orchestration)
     const {
         currentStep, setCurrentStep,
-        hasApiKey, setHasApiKey,
         audioFile,
         audioSrc
     } = useProject();
 
-    // Consume Orchestration Hook (All logic lives here)
+    // Consume Orchestration Hook
     const {
-        // Refs
         audioRef, visualizerRef, analyser,
-        // Actions
-        handleSelectKey, handleAudioUpload, togglePlay, handleReset,
-        // Errors
+        handleSelectKey, handleAudioUpload, togglePlay,
         processingError, recorderError,
         setProcessingError, setRecorderError,
-        // Status
         processingStatus, recorderState,
-        // Access
         startRecording, onReanalyze,
         startProcessing,
-        // Handlers
         handleTimeUpdate, handleLoadedMetadata, handleEnded
     } = useAppOrchestration();
 
     const combinedError = processingError || recorderError;
-
-    // --- Effects ---
 
     // API Key Check
     useEffect(() => {
@@ -67,9 +70,49 @@ const AppContent: React.FC = () => {
             }
         };
         checkKey();
-    }, [setHasApiKey]);
+    }, []);
 
-    // --- Render ---
+    // Auth Modal handling
+    const handleAuthRequired = () => {
+        setIsAuthModalOpen(true);
+    };
+
+    const handleNavigate = (view: AppView) => {
+        if (view === 'profile' && !user) {
+            handleAuthRequired();
+            return;
+        }
+
+        if (view === 'profile' && user) {
+            setProfileUserId(user.uid);
+        }
+
+        setCurrentView(view);
+    };
+
+    const handleUserClick = (userId: string) => {
+        setProfileUserId(userId);
+        setCurrentView('profile');
+    };
+
+    const handleBackFromProfile = () => {
+        setCurrentView('feed');
+        setProfileUserId(null);
+    };
+
+    const handleDiscoveryVideoClick = async (video: KaraokeVideo) => {
+        const videos = await getVideos();
+        setStaticVideos(videos.videos);
+        setInitialVideoId(video.id);
+        setCurrentView('user_feed');
+    };
+
+    const handleVideoClick = async (video: KaraokeVideo) => {
+        const videos = await getUserVideos(video.userId);
+        setStaticVideos(videos);
+        setInitialVideoId(video.id);
+        setCurrentView('user_feed');
+    };
 
     if (authLoading) {
         return (
@@ -79,16 +122,9 @@ const AppContent: React.FC = () => {
         );
     }
 
-    if (!user) {
-        return <AuthView onSignIn={signInWithGoogle} />;
-    }
-
-    if (!hasApiKey) {
-        return <KeySelection onSelectKey={handleSelectKey} />;
-    }
-
     return (
-        <div className="min-h-screen bg-slate-950 text-white font-sans selection:bg-indigo-500/30">
+        <div className="h-dvh flex flex-col-reverse w-full mx-auto bg-slate-950 relative md:flex-row md:max-w-7xl md:overflow-hidden font-sans selection:bg-indigo-500/30">
+            {/* Audio Element Hidden */}
             <audio
                 ref={audioRef}
                 src={audioSrc || undefined}
@@ -96,68 +132,117 @@ const AppContent: React.FC = () => {
                 onTimeUpdate={handleTimeUpdate}
                 onLoadedMetadata={handleLoadedMetadata}
                 onEnded={handleEnded}
+                className="hidden"
             />
 
-            {/* Global Actions Overlay */}
-            <div className="fixed top-6 right-6 z-[100] flex items-center gap-4">
-                <button
-                    onClick={logout}
-                    className="bg-white/5 hover:bg-white/10 text-white/60 hover:text-white px-4 py-2 rounded-lg text-sm font-medium transition-all backdrop-blur-md border border-white/5"
-                >
-                    Sign Out
-                </button>
-            </div>
-
-            <div className="fixed top-6 left-6 z-[100] flex items-center gap-4">
-                {currentStep !== 'collections' && currentStep !== 'studio' && currentStep !== 'export' && (
-                    <button
-                        onClick={() => setCurrentStep('collections')}
-                        className="bg-white/5 hover:bg-white/10 text-white/60 hover:text-white px-4 py-2 rounded-lg text-sm font-medium transition-all backdrop-blur-md border border-white/5"
-                    >
-                        My Collections
-                    </button>
-                )}
-            </div>
-
-            {combinedError && currentStep !== 'processing' && currentStep !== 'upload' && (
-                <div className="fixed top-4 right-4 z-[100] bg-red-500 text-white px-6 py-4 rounded shadow-2xl animate-in slide-in-from-top-4 flex items-center gap-4">
-                    <AlertCircle className="w-5 h-5" />
-                    {combinedError}
-                    <button
-                        onClick={() => { setProcessingError(null); setRecorderError(null); }}
-                        className="ml-2 opacity-50 hover:opacity-100"
-                    >
-                        ✕
-                    </button>
+            {!hasApiKey && (
+                <div className="fixed top-4 right-4 z-[100] bg-indigo-600 text-white px-4 py-2 rounded shadow-lg pointer-events-auto cursor-pointer" onClick={handleSelectKey}>
+                    <div className="flex items-center gap-2 text-sm font-bold">
+                        <Key className="w-4 h-4" />
+                        <span>Connect AI Studio</span>
+                    </div>
                 </div>
             )}
 
-            {currentStep === 'collections' ? (
-                <CollectionsView onBack={() => setCurrentStep('upload')} />
-            ) : (
-                <CreationWizard
-                    onAudioUpload={handleAudioUpload}
-                    processingStatus={processingStatus}
-                    processingError={combinedError}
-                    onResetProcessing={() => {
-                        setCurrentStep('upload');
-                        setProcessingError(null);
-                        setRecorderError(null);
-                    }}
-                    audioRef={audioRef}
-                    visualizerRef={visualizerRef}
-                    analyser={analyser}
-                    togglePlay={togglePlay}
-                    onReanalyze={() => audioFile && startProcessing(audioFile)}
-                    recorderState={recorderState}
-                    startRecording={startRecording}
-                />
-            )}
+            <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
+
+            <Navigation
+                currentView={currentView === 'user_feed' ? 'feed' : currentView}
+                onNavigate={handleNavigate}
+            />
+
+            <main className="flex-1 relative w-full h-full overflow-hidden bg-slate-950">
+                {combinedError && (
+                    <div className="absolute top-4 right-4 z-[100] bg-red-500 text-white px-6 py-4 rounded shadow-2xl flex items-center gap-4 animate-in slide-in-from-top-4">
+                        <AlertCircle className="w-5 h-5" />
+                        {combinedError}
+                        <button
+                            onClick={() => { setProcessingError(null); setRecorderError(null); }}
+                            className="ml-2 opacity-50 hover:opacity-100"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                )}
+
+                {currentView === 'feed' && (
+                    <div className="h-full w-full animate-fade-in">
+                        <Feed
+                            videos={mainFeed.videos}
+                            loading={mainFeed.loading}
+                            onUserClick={handleUserClick}
+                            loadMore={mainFeed.loadMore}
+                            hasMore={mainFeed.hasMore}
+                        />
+                    </div>
+                )}
+
+                {currentView === 'create' && (
+                    <div className="h-full w-full animate-fade-in overflow-y-auto">
+                        {!user ? (
+                            <AuthView onSignIn={signInWithGoogle} />
+                        ) : (
+                            <CreationWizard
+                                onAudioUpload={handleAudioUpload}
+                                processingStatus={processingStatus}
+                                processingError={combinedError}
+                                onResetProcessing={() => {
+                                    setCurrentStep('upload');
+                                    setProcessingError(null);
+                                    setRecorderError(null);
+                                }}
+                                audioRef={audioRef}
+                                visualizerRef={visualizerRef}
+                                analyser={analyser}
+                                togglePlay={togglePlay}
+                                onReanalyze={() => audioFile && startProcessing(audioFile)}
+                                recorderState={recorderState}
+                                startRecording={startRecording}
+                            />
+                        )}
+                    </div>
+                )}
+
+                {currentView === 'user_feed' && (
+                    <div className="h-full w-full animate-fade-in">
+                        <Feed
+                            videos={staticVideos}
+                            initialVideoId={initialVideoId}
+                            onUserClick={handleUserClick}
+                            onBack={() => setCurrentView('discovery')}
+                        />
+                    </div>
+                )}
+
+                {currentView === 'discovery' && (
+                    <div className="h-full w-full animate-slide-up">
+                        <DiscoveryPage
+                            onVideoClick={handleDiscoveryVideoClick}
+                            onUserClick={handleUserClick}
+                        />
+                    </div>
+                )}
+
+                {currentView === 'profile' && profileUserId && (
+                    <div className="h-full w-full animate-fade-in">
+                        <ProfilePage
+                            userId={profileUserId}
+                            onBack={handleBackFromProfile}
+                            onVideoClick={handleVideoClick}
+                        />
+                    </div>
+                )}
+
+                {currentView === 'pricing' && (
+                    <div className="h-full w-full animate-scale-in">
+                        <PricingPage onBack={() => handleNavigate('feed')} />
+                    </div>
+                )}
+            </main>
         </div>
     );
 };
 
-// Root Component
 const App: React.FC = () => {
     return (
         <ProjectProvider>

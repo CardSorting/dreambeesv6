@@ -7,6 +7,9 @@ import './lib/firebase.js'; // Initialize Firebase Admin
 import { uploadFileToStorage } from './lib/storage.js';
 import geminiRoutes from './routes/geminiRoutes.js';
 import jobRoutes from './routes/jobRoutes.js';
+import paymentRoutes from './routes/paymentRoutes.js';
+import profileRoutes from './routes/profileRoutes.js';
+import * as paymentController from './controllers/paymentController.js';
 
 import { requestLogger } from './middleware/requestLogger.js';
 
@@ -52,34 +55,43 @@ const limiter = rateLimit({
   max: 100, // Limit each IP to 100 requests per windowMs
   message: 'Too many requests from this IP, please try again later'
 });
+
 app.use('/api', limiter);
+
+// Stripe Webhook - Must be before express.json()
+app.post('/api/v1/payment/webhook', express.raw({ type: 'application/json' }), paymentController.handleWebhook);
 
 app.use(express.json({ limit: '50mb' }));
 
 app.use('/api/v1', geminiRoutes);
 app.use('/api/v1', jobRoutes);
+app.use('/api/v1/payment', paymentRoutes);
+app.use('/api/v1/profile', profileRoutes);
 
 app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({ status: 'ok' });
 });
 
-app.post('/api/v1/upload-video', async (req: Request, res: Response) => {
+app.post('/api/v1/upload-media', async (req: Request, res: Response) => {
   try {
-    const { videoBase64, mimeType } = req.body;
-    if (!videoBase64) {
-      res.status(400).json({ error: 'Missing videoBase64' });
+    const { videoBase64, audioBase64, mimeType } = req.body;
+    const base64Data = videoBase64 || audioBase64;
+
+    if (!base64Data) {
+      res.status(400).json({ error: 'Missing base64 data (videoBase64 or audioBase64)' });
       return;
     }
-    // Expected mimeType e.g. "video/webm"
-    const type = mimeType || 'video/webm';
+    // Expected mimeType e.g. "video/webm" or "audio/mp3"
+    const type = mimeType || 'application/octet-stream';
+    const folder = type.startsWith('audio') ? 'audio' : 'videos';
 
-    // Upload to B2 "videos" folder
-    const publicUrl = await uploadFileToStorage(videoBase64, type, 'videos');
+    // Upload to B2 folder based on type
+    const publicUrl = await uploadFileToStorage(base64Data, type, folder);
 
     res.json({ url: publicUrl });
   } catch (error: any) {
-    console.error('Video upload failed:', error);
-    res.status(500).json({ error: 'Failed to upload video', details: error.message });
+    console.error('Media upload failed:', error);
+    res.status(500).json({ error: 'Failed to upload media', details: error.message });
   }
 });
 

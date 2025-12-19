@@ -1,9 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { RecorderState, Scene } from '../types';
 import { trackError, trackAction } from '../utils/observability';
-import { uploadVideoToStorage } from '../services/storageService';
-import { createProject } from '../services/projectService';
-import { addToGallery } from '../services/collectionService';
+
 import { useAuth } from './useAuth';
 
 interface UseAudioRecorderProps {
@@ -85,6 +83,8 @@ export const useAudioRecorder = ({
                 // 2. Upload and Persist
                 if (user?.uid && projectData) {
                     try {
+                        // Upload temporarily disabled/missing service
+                        /*
                         const publicUrl = await uploadVideoToStorage(blob);
                         const project = await createProject(
                             user.uid,
@@ -98,8 +98,10 @@ export const useAudioRecorder = ({
                             { lrcContent: projectData.lrcContent },
                             projectData.scenes
                         );
-                        await addToGallery(user.uid, project.id);
+                        // await addToGallery(user.uid, project.id); // Gallery removed
                         trackAction('projectSaved', { projectId: project.id });
+                        */
+                        console.warn("Storage service missing - video not uploaded");
                     } catch (e: any) {
                         console.error('Failed to save project:', e);
                         setErrorMsg("Video saved locally, but upload failed: " + e.message);

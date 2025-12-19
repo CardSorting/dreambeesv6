@@ -1,7 +1,18 @@
 import { useState } from 'react';
-import { generateLrcFromAudio, generateStoryboardFromAudio, generateBackgroundImage, uploadAudio } from '../services/geminiService';
+
 import { Scene } from '../types';
 import { trackAction, trackError, trackPerformance } from '../utils/observability';
+import { getAuth } from 'firebase/auth';
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+
+const getAuthToken = async () => {
+    const auth = getAuth();
+    if (auth.currentUser) {
+        return await auth.currentUser.getIdToken();
+    }
+    return '';
+};
 
 const fileToBase64 = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -50,7 +61,21 @@ export const useMediaProcessing = ({
             // 1.5 Upload audio first to get a URL
             let audioUrl: string | undefined;
             try {
-                audioUrl = await uploadAudio(base64Data, file.type);
+                // uploadAudio(base64Data, file.type);
+                const token = await getAuthToken();
+                const uploadRes = await fetch(`${API_BASE_URL}/upload-media`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ audioBase64: base64Data, mimeType: file.type })
+                });
+
+                if (!uploadRes.ok) throw new Error('Upload failed');
+                const uploadData = await uploadRes.json();
+                audioUrl = uploadData.url;
+
                 setProcessingStatus(prev => ({ ...prev, upload: 'success' }));
             } catch (uploadErr) {
                 console.warn("Audio upload failed, falling back to base64 transmission:", uploadErr);
@@ -61,8 +86,47 @@ export const useMediaProcessing = ({
             // 2. Parallel Execution of Analysis
             setProcessingStatus(prev => ({ ...prev, lyrics: 'loading', storyboard: 'loading' }));
 
-            const lyricsPromise = generateLrcFromAudio(audioUrl ? null : base64Data, file.type, audioUrl);
-            const storyboardPromise = generateStoryboardFromAudio(audioUrl ? null : base64Data, file.type, selectedStyle, audioUrl);
+            // const lyricsPromise = generateLrcFromAudio(audioUrl ? null : base64Data, file.type, audioUrl);
+            const lyricsPromise = (async () => {
+                const token = await getAuthToken();
+                const res = await fetch(`${API_BASE_URL}/generate-lrc`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({
+                        audioBase64: audioUrl ? null : base64Data,
+                        audioUrl,
+                        mimeType: file.type,
+                        // songDuration passed if available, else optional
+                    })
+                });
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.message || 'Lyrics generation failed');
+                }
+                const data = await res.json();
+                return data.lrc;
+            })();
+
+            // const storyboardPromise = generateStoryboardFromAudio(audioUrl ? null : base64Data, file.type, selectedStyle, audioUrl);
+            const storyboardPromise = (async () => {
+                const token = await getAuthToken();
+                const res = await fetch(`${API_BASE_URL}/generate-storyboard`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({
+                        audioBase64: audioUrl ? null : base64Data,
+                        audioUrl,
+                        mimeType: file.type,
+                        style: selectedStyle
+                    })
+                });
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.message || 'Storyboard generation failed');
+                }
+                const data = await res.json();
+                return data.scenes;
+            })();
 
             const [lyricsResult, storyboardResult] = await Promise.allSettled([lyricsPromise, storyboardPromise]);
 
@@ -129,7 +193,19 @@ export const useMediaProcessing = ({
 
         try {
             const startGen = performance.now();
-            const imageUrl = await generateBackgroundImage(sceneToProcess.prompt);
+            // const imageUrl = await generateBackgroundImage(sceneToProcess.prompt);
+            const token = await getAuthToken();
+            const res = await fetch(`${API_BASE_URL}/generate-image`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                body: JSON.stringify({ prompt: sceneToProcess.prompt })
+            });
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(err.message || 'Image generation failed');
+            }
+            const data = await res.json();
+            const imageUrl = data.imageUrl;
             trackPerformance('imageGeneration', performance.now() - startGen);
 
             setScenes((prev: Scene[]) => {
