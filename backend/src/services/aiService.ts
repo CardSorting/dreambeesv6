@@ -26,10 +26,19 @@ class AiService {
         }
     }
 
-    async generateImage(prompt: string, requestId?: string) {
+    async generateImage(prompt: string, requestId?: string, aspectRatio: string = "16:9") {
+        // Validate aspect ratio against supported values
+        const validRatios = ["1:1", "3:4", "4:3", "9:16", "16:9"];
+        const ratio = validRatios.includes(aspectRatio) ? aspectRatio : "16:9";
+
         const response = await this.ai.models.generateContent({
             model: 'gemini-3-pro-image-preview',
-            contents: `Generate a music video shot. Style: ${prompt}. Cinematic composition, 8k, detailed.`
+            contents: `Generate a music video shot. Style: ${prompt}. Cinematic composition, 8k, detailed.`,
+            config: {
+                imageConfig: {
+                    aspectRatio: ratio
+                }
+            }
         });
 
         for (const part of response.candidates?.[0]?.content?.parts || []) {
@@ -53,9 +62,9 @@ class AiService {
         if (!data) throw AppError.badRequest("Audio data is required");
 
         const response = await this.ai.models.generateContent({
-            model: 'gemini-3-flash-preview',
+            model: 'gemini-2.5-flash',
             contents: [
-                { text: `Transcribe lyrics and format as LRC [mm:ss.xx]. Return ONLY the LRC content.` },
+                { text: `Transcribe lyrics and format as LRC [mm:ss.xx]. Ensure timestamps are strictly synchronized with the audio vocals. Return ONLY the raw LRC content, no markdown.` },
                 {
                     inlineData: {
                         mimeType: mimeType || 'audio/mp3',
@@ -76,7 +85,7 @@ class AiService {
         const styleConfig = STYLE_CINEMATOGRAPHY[style] || STYLE_CINEMATOGRAPHY["Cinematic"];
 
         const response = await this.ai.models.generateContent({
-            model: 'gemini-3-flash-preview',
+            model: 'gemini-2.5-flash',
             contents: [
                 { text: `DIRECTOR PROMPT: Style=${style}, Genre=${genre}, Specs=${styleConfig}. Return JSON array of scenes with fields: time (number), description (string), prompt (string).` },
                 {

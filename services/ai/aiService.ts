@@ -36,8 +36,8 @@ export const aiService = {
     /**
      * Generate a single image for a scene
      */
-    generateImage: async (prompt: string) => {
-        const data = await api.post<{ imageUrl: string }>('/generate-image', { prompt });
+    generateImage: async (prompt: string, aspectRatio: string = "16:9") => {
+        const data = await api.post<{ imageUrl: string }>('/generate-image', { prompt, aspectRatio });
         return data.imageUrl;
     }
 };

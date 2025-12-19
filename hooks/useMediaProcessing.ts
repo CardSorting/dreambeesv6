@@ -19,6 +19,7 @@ interface UseMediaProcessingProps {
     setCurrentStep: (step: any) => void;
     selectedStyle: string;
     selectedGenre: string;
+    aspectRatio: string;
 }
 
 export const useMediaProcessing = ({
@@ -26,7 +27,8 @@ export const useMediaProcessing = ({
     setScenes,
     setCurrentStep,
     selectedStyle,
-    selectedGenre
+    selectedGenre,
+    aspectRatio
 }: UseMediaProcessingProps) => {
     const [processingStatus, setProcessingStatus] = useState({
         lyrics: 'idle',
@@ -132,7 +134,7 @@ export const useMediaProcessing = ({
 
         try {
             const startGen = performance.now();
-            const imageUrl = await mediaService.generateImage(sceneToProcess.prompt);
+            const imageUrl = await mediaService.generateImage(sceneToProcess.prompt, aspectRatio);
             trackPerformance('imageGeneration', performance.now() - startGen);
 
             setScenes((prev: Scene[]) => {

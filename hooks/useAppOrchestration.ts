@@ -60,7 +60,8 @@ export const useAppOrchestration = () => {
         setCurrentStep,
 
         selectedStyle,
-        selectedGenre
+        selectedGenre,
+        aspectRatio
     });
 
     const {

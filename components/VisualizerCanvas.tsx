@@ -298,16 +298,40 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
       });
 
       const centerY = h / 2;
-      const lineHeight = 65;
+      // Dynamic sizing based on canvas width
+      const baseFontSize = Math.min(w * 0.08, 56);
+      const lineHeight = baseFontSize * 1.25;
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+
+      // Helper for wrapping text
+      const getLines = (text: string, maxWidth: number) => {
+        const words = text.split(" ");
+        const lines = [];
+        let currentLine = words[0];
+
+        for (let i = 1; i < words.length; i++) {
+          const word = words[i];
+          const width = ctx.measureText(currentLine + " " + word).width;
+          if (width < maxWidth) {
+            currentLine += " " + word;
+          } else {
+            lines.push(currentLine);
+            currentLine = word;
+          }
+        }
+        lines.push(currentLine);
+        return lines;
+      };
 
       for (let i = activeLyricIdx - 2; i <= activeLyricIdx + 2; i++) {
         if (i < 0 || i >= lyricsRef.current.length) continue;
         const line = lyricsRef.current[i];
         const offset = i - activeLyricIdx;
-        const y = centerY + (offset * lineHeight * 1.5);
+
+        // Calculate Y position - stack multiple lines if needed
+        let y = centerY + (offset * lineHeight * 2.5); // increased spacing for potential multi-lines
 
         if (i === activeLyricIdx) {
           const scale = 1.0 + (bassScale - 1) * 0.15;
@@ -320,18 +344,26 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
           ctx.shadowOffsetX = 0;
           ctx.shadowOffsetY = 0;
 
-          const textGrad = ctx.createLinearGradient(0, -30, 0, 30);
+          const textGrad = ctx.createLinearGradient(0, -baseFontSize / 2, 0, baseFontSize / 2);
           textGrad.addColorStop(0, '#ffffff');
           textGrad.addColorStop(1, '#ffeb3b');
 
           ctx.fillStyle = textGrad;
-          ctx.font = '900 56px Inter, system-ui, sans-serif';
-          ctx.fillText(line.text, 0, 0);
+          ctx.font = `900 ${baseFontSize}px Inter, system-ui, sans-serif`;
+
+          const maxWidth = w * 0.9; // 90% of screen width
+          const lines = getLines(line.text, maxWidth);
+
+          lines.forEach((l, idx) => {
+            const lineOffset = (idx - (lines.length - 1) / 2) * lineHeight;
+            ctx.fillText(l, 0, lineOffset);
+
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+            ctx.strokeText(l, 0, lineOffset);
+          });
 
           ctx.shadowBlur = 0;
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-          ctx.strokeText(line.text, 0, 0);
           ctx.restore();
         } else {
           ctx.save();
@@ -342,8 +374,16 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
 
           ctx.filter = `blur(${blur}px)`;
           ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`;
-          ctx.font = '700 40px Inter, system-ui, sans-serif';
-          ctx.fillText(line.text, 0, 0);
+          ctx.font = `700 ${baseFontSize * 0.7}px Inter, system-ui, sans-serif`; // Smaller for inactive
+
+          const maxWidth = w * 0.8;
+          const lines = getLines(line.text, maxWidth);
+
+          lines.forEach((l, idx) => {
+            const lineOffset = (idx - (lines.length - 1) / 2) * (lineHeight * 0.7);
+            ctx.fillText(l, 0, lineOffset);
+          });
+
           ctx.restore();
         }
       }
