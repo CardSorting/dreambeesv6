@@ -4,6 +4,7 @@ export type AppStep = 'upload' | 'processing' | 'studio' | 'export';
 export type AppView = 'feed' | 'discovery' | 'profile' | 'create' | 'pricing';
 
 export interface LyricLine {
+  id?: string;
   time: number; // Time in seconds
   text: string;
 }
