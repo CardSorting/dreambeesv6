@@ -16,7 +16,7 @@ export const getVideos = async (cursor?: string, limit: number = 10, genre: stri
     return response.json();
 };
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+const API_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
 export const getUserProfile = async (userId: string): Promise<User | null> => {
     const response = await fetch(`${API_URL}/profile/${userId}`);

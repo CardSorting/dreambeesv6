@@ -43,10 +43,17 @@ const PORT = process.env.PORT || 3000;
 app.use(helmet({
   crossOriginOpenerPolicy: { policy: "unsafe-none" }
 }));
+const allowedOrigins = [
+  process.env.FRONTEND_URL,
+  'http://localhost:5173',
+  'http://localhost:3000'
+].filter((origin): origin is string => !!origin);
+
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173', // Restrict origin in prod
-  methods: ['GET', 'POST', 'PATCH', 'DELETE'], // Expanded methods
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID']
+  origin: allowedOrigins,
+  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID'],
+  credentials: true
 }));
 
 app.use(requestLogger);
