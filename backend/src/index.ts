@@ -14,7 +14,9 @@ const app: Express = express();
 const PORT = process.env.PORT || 3000;
 
 // Security Middleware
-app.use(helmet());
+app.use(helmet({
+  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" }
+}));
 app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:5173', // Restrict origin in prod
   methods: ['GET', 'POST'],

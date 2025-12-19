@@ -1,0 +1,9 @@
+node_modules
+dist
+backend
+.env
+.git
+.DS_Store
+README.md
+Dockerfile
+deploy-frontend.sh
