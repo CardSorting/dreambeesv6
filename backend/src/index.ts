@@ -8,6 +8,8 @@ import { uploadFileToStorage } from './lib/storage.js';
 import geminiRoutes from './routes/geminiRoutes.js';
 import jobRoutes from './routes/jobRoutes.js';
 
+import { requestLogger } from './middleware/requestLogger.js';
+
 dotenv.config();
 
 const app: Express = express();
@@ -20,8 +22,10 @@ app.use(helmet({
 app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:5173', // Restrict origin in prod
   methods: ['GET', 'POST'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID']
 }));
+
+app.use(requestLogger);
 
 // Rate Limiting
 const limiter = rateLimit({
@@ -33,14 +37,14 @@ app.use('/api', limiter);
 
 app.use(express.json({ limit: '50mb' }));
 
-app.use('/api', geminiRoutes);
+app.use('/api/v1', geminiRoutes);
 app.use('/api/v1', jobRoutes);
 
 app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({ status: 'ok' });
 });
 
-app.post('/api/upload-video', async (req: Request, res: Response) => {
+app.post('/api/v1/upload-video', async (req: Request, res: Response) => {
   try {
     const { videoBase64, mimeType } = req.body;
     if (!videoBase64) {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { generateLrcFromAudio, generateStoryboardFromAudio, generateBackgroundImage } from '../services/geminiService';
+import { generateLrcFromAudio, generateStoryboardFromAudio, generateBackgroundImage, uploadAudio } from '../services/geminiService';
 import { Scene } from '../types';
 import { trackAction, trackError, trackPerformance } from '../utils/observability';
 
@@ -25,7 +25,11 @@ export const useMediaProcessing = ({
     setCurrentStep,
     selectedStyle
 }: UseMediaProcessingProps) => {
-    const [processingStatus, setProcessingStatus] = useState({ lyrics: 'idle', storyboard: 'idle' } as { lyrics: string, storyboard: string });
+    const [processingStatus, setProcessingStatus] = useState({
+        lyrics: 'idle',
+        storyboard: 'idle',
+        upload: 'idle'
+    } as { lyrics: string, storyboard: string, upload: string });
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
     const startProcessing = async (file: File) => {
@@ -41,11 +45,24 @@ export const useMediaProcessing = ({
             const base64Data = base64Full.split(',')[1];
 
             // 1. Reset Status
-            setProcessingStatus({ lyrics: 'loading', storyboard: 'loading' });
+            setProcessingStatus({ upload: 'loading', lyrics: 'idle', storyboard: 'idle' });
+
+            // 1.5 Upload audio first to get a URL
+            let audioUrl: string | undefined;
+            try {
+                audioUrl = await uploadAudio(base64Data, file.type);
+                setProcessingStatus(prev => ({ ...prev, upload: 'success' }));
+            } catch (uploadErr) {
+                console.warn("Audio upload failed, falling back to base64 transmission:", uploadErr);
+                setProcessingStatus(prev => ({ ...prev, upload: 'error' }));
+                // We continue with base64
+            }
 
             // 2. Parallel Execution of Analysis
-            const lyricsPromise = generateLrcFromAudio(base64Data, file.type);
-            const storyboardPromise = generateStoryboardFromAudio(base64Data, file.type, selectedStyle);
+            setProcessingStatus(prev => ({ ...prev, lyrics: 'loading', storyboard: 'loading' }));
+
+            const lyricsPromise = generateLrcFromAudio(audioUrl ? null : base64Data, file.type, audioUrl);
+            const storyboardPromise = generateStoryboardFromAudio(audioUrl ? null : base64Data, file.type, selectedStyle, audioUrl);
 
             const [lyricsResult, storyboardResult] = await Promise.allSettled([lyricsPromise, storyboardPromise]);
 
@@ -62,7 +79,6 @@ export const useMediaProcessing = ({
 
             if (storyboardResult.status === 'fulfilled') {
                 const rawScenes = storyboardResult.value;
-                // Validate scenes
                 const safeScenes = Array.isArray(rawScenes) && rawScenes.length > 0 ? rawScenes : [{
                     time: 0, description: "Start", prompt: `Abstract ${selectedStyle} music visualization, 8k`
                 }];
@@ -79,18 +95,19 @@ export const useMediaProcessing = ({
                 setScenes(sceneObjects);
                 setProcessingStatus((prev: any) => ({ ...prev, storyboard: 'success' }));
 
-                // Proceed to studio after short delay
                 setTimeout(() => setCurrentStep('studio'), 800);
             } else {
-                throw new Error("Failed to generate visual storyboard. Please try again.");
+                const error = storyboardResult.reason;
+                const message = error.message || "Failed to generate visual storyboard.";
+                throw new Error(`${message} Please try again.`);
             }
 
             trackPerformance('processingDuration', performance.now() - startTime);
 
         } catch (err: any) {
             console.error(err);
-            setErrorMsg("Processing failed: " + err.message);
-            setProcessingStatus({ lyrics: 'error', storyboard: 'error' });
+            setErrorMsg(err.message.includes('TIMEOUT') ? "Server is busy, please try again in a few minutes." : err.message);
+            setProcessingStatus({ upload: 'error', lyrics: 'error', storyboard: 'error' });
             trackError('processingFailed', err);
         }
     };
