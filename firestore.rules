@@ -22,5 +22,12 @@ service cloud.firestore {
       allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
     }
 
+    // Collections: Users can read/write their own collections
+    match /collections/{collectionId} {
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.isPublic == true);
+      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
+
   }
 }

@@ -54,3 +54,15 @@ export interface Project {
   createdAt: any; // Firestore Timestamp
   updatedAt: any; // Firestore Timestamp
 }
+
+export interface Collection {
+  id: string;
+  userId: string;
+  name: string;
+  description?: string;
+  projectIds: string[]; // IDs of projects included in this collection
+  thumbnailUrl?: string | null;
+  isPublic: boolean;
+  createdAt: any; // Firestore Timestamp
+  updatedAt: any; // Firestore Timestamp
+}

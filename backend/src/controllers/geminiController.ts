@@ -9,7 +9,7 @@ const getClient = () => {
     return new GoogleGenAI({ apiKey });
 };
 
-import { uploadImageToStorage } from '../lib/storage.js';
+import { uploadFileToStorage } from '../lib/storage.js';
 
 export const generateImage = async (req: Request, res: Response) => {
     try {
@@ -37,7 +37,7 @@ export const generateImage = async (req: Request, res: Response) => {
                 try {
                     // Start of B2 Integration
                     if (process.env.B2_BUCKET_NAME) {
-                        const imageUrl = await uploadImageToStorage(part.inlineData.data, 'image/png');
+                        const imageUrl = await uploadFileToStorage(part.inlineData.data, 'image/png');
                         return res.json({ imageUrl });
                     }
                 } catch (storageError) {

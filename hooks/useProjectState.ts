@@ -4,7 +4,7 @@ import { parseLrc } from '../utils/lrcParser';
 
 export const useProjectState = () => {
     // Defines step flow
-    const [currentStep, setCurrentStep] = useState<'upload' | 'processing' | 'studio' | 'export'>('upload');
+    const [currentStep, setCurrentStep] = useState<'upload' | 'processing' | 'studio' | 'export' | 'collections'>('upload');
 
     // Source Data
     const [audioSrc, setAudioSrc] = useState<string | null>(null);

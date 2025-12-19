@@ -1,6 +1,10 @@
 import { useState, useRef, useCallback } from 'react';
-import { RecorderState } from '../types';
+import { RecorderState, Scene } from '../types';
 import { trackError, trackAction } from '../utils/observability';
+import { uploadVideoToStorage } from '../services/storageService';
+import { createProject } from '../services/projectService';
+import { addToGallery } from '../services/collectionService';
+import { useAuth } from './useAuth';
 
 interface UseAudioRecorderProps {
     audioRef: React.RefObject<HTMLAudioElement>;
@@ -8,6 +12,14 @@ interface UseAudioRecorderProps {
     audioContextRef: React.MutableRefObject<AudioContext | null>;
     sourceNodeRef: React.MutableRefObject<MediaElementAudioSourceNode | null>;
     initAudioSystem: () => void;
+    // Additional context needed for creating the project
+    projectData?: {
+        scenes: Scene[];
+        lrcContent: string;
+        style: string;
+        aspectRatio: '16:9' | '9:16';
+        duration: number;
+    };
 }
 
 export const useAudioRecorder = ({
@@ -15,8 +27,10 @@ export const useAudioRecorder = ({
     visualizerRef,
     audioContextRef,
     sourceNodeRef,
-    initAudioSystem
+    initAudioSystem,
+    projectData
 }: UseAudioRecorderProps) => {
+    const { user } = useAuth();
     const [recorderState, setRecorderState] = useState<RecorderState>(RecorderState.IDLE);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -55,8 +69,11 @@ export const useAudioRecorder = ({
                 if (e.data.size > 0) chunks.push(e.data);
             };
 
-            recorder.onstop = () => {
+            recorder.onstop = async () => {
+                setRecorderState(RecorderState.PROCESSING);
                 const blob = new Blob(chunks, { type: 'video/webm' });
+
+                // 1. Download locally (backup)
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
@@ -64,6 +81,32 @@ export const useAudioRecorder = ({
                 a.click();
 
                 trackAction('recordingCompleted', { size: blob.size });
+
+                // 2. Upload and Persist
+                if (user?.uid && projectData) {
+                    try {
+                        const publicUrl = await uploadVideoToStorage(blob);
+                        const project = await createProject(
+                            user.uid,
+                            `Video ${new Date().toLocaleDateString()}`,
+                            publicUrl,
+                            {
+                                style: projectData.style,
+                                aspectRatio: projectData.aspectRatio,
+                                duration: projectData.duration
+                            },
+                            { lrcContent: projectData.lrcContent },
+                            projectData.scenes
+                        );
+                        await addToGallery(user.uid, project.id);
+                        trackAction('projectSaved', { projectId: project.id });
+                    } catch (e: any) {
+                        console.error('Failed to save project:', e);
+                        setErrorMsg("Video saved locally, but upload failed: " + e.message);
+                        trackError('projectSaveFailed', e);
+                    }
+                }
+
                 setRecorderState(RecorderState.COMPLETED);
                 setTimeout(() => setRecorderState(RecorderState.IDLE), 3000);
             };

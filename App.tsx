@@ -12,6 +12,7 @@ import UploadView from './components/UploadView';
 import ProcessingView from './components/ProcessingView';
 import StudioView from './components/StudioView';
 import ExportView from './components/ExportView';
+import CollectionsView from './components/CollectionsView';
 
 // Hooks
 import { useProjectState } from './hooks/useProjectState';
@@ -96,7 +97,14 @@ const App: React.FC = () => {
         visualizerRef,
         audioContextRef,
         sourceNodeRef,
-        initAudioSystem
+        initAudioSystem,
+        projectData: {
+            scenes,
+            lrcContent,
+            style: selectedStyle,
+            aspectRatio,
+            duration
+        }
     });
 
     const combinedError = processingError || recorderError;
@@ -229,6 +237,17 @@ const App: React.FC = () => {
                 </button>
             </div>
 
+            <div className="fixed top-6 left-6 z-[100] flex items-center gap-4">
+                {currentStep !== 'collections' && (
+                    <button
+                        onClick={() => setCurrentStep('collections')}
+                        className="bg-white/5 hover:bg-white/10 text-white/60 hover:text-white px-4 py-2 rounded-lg text-sm font-medium transition-all backdrop-blur-md border border-white/5"
+                    >
+                        My Collections
+                    </button>
+                )}
+            </div>
+
             {combinedError && currentStep !== 'processing' && currentStep !== 'upload' && (
                 <div className="fixed top-4 right-4 z-[100] bg-red-500 text-white px-6 py-4 rounded shadow-2xl animate-in slide-in-from-top-4 flex items-center gap-4">
                     <AlertCircle className="w-5 h-5" />
@@ -300,6 +319,10 @@ const App: React.FC = () => {
                     startRecording={startRecording}
                     setCurrentStep={setCurrentStep}
                 />
+            )}
+
+            {currentStep === 'collections' && (
+                <CollectionsView onBack={() => setCurrentStep('upload')} />
             )}
         </>
     );

@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import './lib/firebase.js'; // Initialize Firebase Admin
+import { uploadFileToStorage } from './lib/storage.js';
 import geminiRoutes from './routes/geminiRoutes.js';
 import jobRoutes from './routes/jobRoutes.js';
 
@@ -35,6 +36,26 @@ app.use('/api/v1', jobRoutes);
 
 app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({ status: 'ok' });
+});
+
+app.post('/api/upload-video', async (req: Request, res: Response) => {
+  try {
+    const { videoBase64, mimeType } = req.body;
+    if (!videoBase64) {
+      res.status(400).json({ error: 'Missing videoBase64' });
+      return;
+    }
+    // Expected mimeType e.g. "video/webm"
+    const type = mimeType || 'video/webm';
+
+    // Upload to B2 "videos" folder
+    const publicUrl = await uploadFileToStorage(videoBase64, type, 'videos');
+
+    res.json({ url: publicUrl });
+  } catch (error: any) {
+    console.error('Video upload failed:', error);
+    res.status(500).json({ error: 'Failed to upload video', details: error.message });
+  }
 });
 
 // Central Error Handler
