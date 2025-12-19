@@ -46,6 +46,7 @@ const ExportView: React.FC<ExportViewProps> = ({
                     height={canvasHeight}
                     isPlaying={isPlaying}
                     analyser={analyser}
+                    watermarkText="DreamBees"
                 />
 
                 {/* Overlay Controls for Export */}

@@ -85,8 +85,8 @@ const StudioView: React.FC<StudioViewProps> = ({
                                 }
                             }}
                             className={`group relative rounded-lg overflow-hidden border transition-all cursor-pointer ${currentTime >= scene.time && (!scenes[idx + 1] || currentTime < scenes[idx + 1].time)
-                                    ? 'border-indigo-500 ring-1 ring-indigo-500/50'
-                                    : 'border-slate-800 hover:border-slate-600'
+                                ? 'border-indigo-500 ring-1 ring-indigo-500/50'
+                                : 'border-slate-800 hover:border-slate-600'
                                 }`}
                         >
                             <div className="aspect-video bg-slate-950 relative">
@@ -166,6 +166,7 @@ const StudioView: React.FC<StudioViewProps> = ({
                             height={canvasHeight}
                             isPlaying={isPlaying}
                             analyser={analyser}
+                            watermarkText="DreamBees"
                         />
                     </div>
                 </div>
