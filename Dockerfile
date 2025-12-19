@@ -1,7 +1,7 @@
 # Build stage
 FROM node:20-slim AS build
 WORKDIR /app
-ARG VITE_API_URL="https://dreambees-backend-142624787797.us-central1.run.app/api/v1"
+ARG VITE_API_URL="/api/v1"
 ENV VITE_API_URL=$VITE_API_URL
 
 COPY package*.json ./
