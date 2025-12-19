@@ -26,7 +26,7 @@ const UploadView: React.FC<UploadViewProps> = ({
             <div className="text-center mb-10 relative">
                 <div className="absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-64 bg-indigo-500/20 rounded-full blur-[100px]" />
                 <h1 className="text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-200 via-white to-indigo-200 tracking-tighter mb-4">
-                    KaraokeGenie
+                    DreamBeesAI
                 </h1>
                 <p className="text-slate-400 text-lg font-light tracking-wide">
                     AI-POWERED CINEMATIC MUSIC VISUALIZER

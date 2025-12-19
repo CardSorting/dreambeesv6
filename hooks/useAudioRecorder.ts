@@ -77,7 +77,7 @@ export const useAudioRecorder = ({
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `karaoke_genie_${Date.now()}.webm`;
+                a.download = `dreambees_${Date.now()}.webm`;
                 a.click();
 
                 trackAction('recordingCompleted', { size: blob.size });
