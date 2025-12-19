@@ -12,6 +12,8 @@ interface OffscreenParams {
     watermarkText: string;
 }
 
+export const isOffscreenSupported = () => typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
+
 export const useOffscreenVisualizer = ({
     canvasRef,
     width,
@@ -23,10 +25,10 @@ export const useOffscreenVisualizer = ({
     watermarkText
 }: OffscreenParams) => {
     const workerRef = useRef<Worker | null>(null);
-    const isOffscreenSupported = typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
+    const supported = isOffscreenSupported();
 
     useEffect(() => {
-        if (!isOffscreenSupported || !canvasRef.current || workerRef.current) return;
+        if (!supported || !canvasRef.current || workerRef.current) return;
 
         // Initialize Worker - Using a Blob to ensure it works across all environments easily
         // We'll fetch the worker source or just provide the core logic if small enough.

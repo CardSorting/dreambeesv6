@@ -2,7 +2,7 @@ import React, { useRef, useEffect, forwardRef, useImperativeHandle } from 'react
 import { LyricLine, Scene } from '../types';
 import { useResourceCache } from '../hooks/visualizer/useResourceCache';
 import { useVisualizerRenderer } from '../hooks/visualizer/useVisualizerRenderer';
-import { useOffscreenVisualizer } from '../hooks/visualizer/useOffscreenVisualizer';
+import { useOffscreenVisualizer, isOffscreenSupported } from '../hooks/visualizer/useOffscreenVisualizer';
 
 interface VisualizerCanvasProps {
   lyrics: LyricLine[];
@@ -38,6 +38,7 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
   const analyserRef = useRef(analyser);
 
   const { getImage } = useResourceCache(scenes, width);
+  const offscreenSupported = isOffscreenSupported();
 
   // 1. Attempt OffscreenCanvas Rendering (World-Class Optimization)
   const { isOffscreenActive } = useOffscreenVisualizer({
@@ -62,7 +63,8 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
     analyserRef,
     audioRef,
     watermarkText,
-    getImage
+    getImage,
+    isEnabled: !offscreenSupported
   });
 
   useImperativeHandle(ref, () => ({
