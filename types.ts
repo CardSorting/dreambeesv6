@@ -90,7 +90,7 @@ export interface KaraokeVideo {
   genre: string;
 }
 
-export type SubscriptionTier = 'free' | 'pro' | 'premium';
+export type SubscriptionTier = 'free' | 'basic' | 'pro' | 'premium';
 export type SubscriptionStatus = 'active' | 'canceled' | 'past_due' | 'trialing' | 'incomplete' | 'incomplete_expired' | 'unpaid';
 
 export interface Subscription {

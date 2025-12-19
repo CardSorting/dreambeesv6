@@ -65,8 +65,10 @@ const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({ onClose
         switch (tier) {
             case 'free':
                 return { name: 'Starter', color: 'text-slate-400' };
+            case 'basic':
+                return { name: 'Artist', color: 'text-cyan-400' };
             case 'pro':
-                return { name: 'Artist', color: 'text-indigo-400' };
+                return { name: 'Legend', color: 'text-indigo-400' };
             case 'premium':
                 return { name: 'Superstar', color: 'text-amber-400' };
         }
