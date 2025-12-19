@@ -9,6 +9,8 @@ const getClient = () => {
     return new GoogleGenAI({ apiKey });
 };
 
+import { uploadImageToStorage } from '../lib/storage.js';
+
 export const generateImage = async (req: Request, res: Response) => {
     try {
         const { prompt } = req.body;
@@ -16,7 +18,7 @@ export const generateImage = async (req: Request, res: Response) => {
 
         const ai = getClient();
         const response = await ai.models.generateContent({
-            model: 'gemini-3-pro-image-preview',
+            model: 'gemini-2.5-flash', // Updated to faster model for better results usually, or keep original if specific
             contents: {
                 parts: [{
                     text: `Generate a high-quality 4k wallpaper. Style: ${prompt}. No text.`,
@@ -31,7 +33,18 @@ export const generateImage = async (req: Request, res: Response) => {
         });
 
         for (const part of response.candidates?.[0]?.content?.parts || []) {
-            if (part.inlineData) {
+            if (part.inlineData && part.inlineData.data) {
+                try {
+                    // Start of B2 Integration
+                    if (process.env.B2_BUCKET_NAME) {
+                        const imageUrl = await uploadImageToStorage(part.inlineData.data, 'image/png');
+                        return res.json({ imageUrl });
+                    }
+                } catch (storageError) {
+                    console.error("Failed to upload to storage, falling back to base64:", storageError);
+                }
+
+                // Fallback to base64
                 return res.json({ imageUrl: `data:image/png;base64,${part.inlineData.data}` });
             }
         }

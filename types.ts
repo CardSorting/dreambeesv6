@@ -24,3 +24,33 @@ export enum RecorderState {
   PROCESSING = 'PROCESSING',
   COMPLETED = 'COMPLETED',
 }
+
+export interface UserProfile {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  credits: number;
+  plan: 'free' | 'pro';
+  createdAt: any; // Firestore Timestamp
+}
+
+export interface Project {
+  id: string;
+  userId: string;
+  name: string;
+  status: 'draft' | 'processing' | 'completed' | 'failed';
+  metadata: {
+    style: string;
+    aspectRatio: '16:9' | '9:16';
+    duration: number;
+  };
+  assets: {
+    audioUrl?: string;
+    lrcContent?: string;
+    videoUrl?: string;
+  };
+  scenes: Scene[];
+  createdAt: any; // Firestore Timestamp
+  updatedAt: any; // Firestore Timestamp
+}
