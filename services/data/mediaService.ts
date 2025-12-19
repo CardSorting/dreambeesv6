@@ -3,6 +3,9 @@ import { Scene } from '../../types';
 
 export interface UploadMediaResponse {
     url: string;
+    uploadUrl?: string;
+    publicUrl?: string;
+    key?: string;
 }
 
 export interface ProjectCreationData {
@@ -18,15 +21,44 @@ export interface ProjectCreationData {
 
 export const mediaService = {
     /**
-     * Upload audio or video media
+     * Upload media using pre-signed URL (preferred) or base64 (fallback)
      */
-    uploadMedia: async (base64Data: string, mimeType: string): Promise<string> => {
+    uploadMedia: async (base64Data: string, mimeType: string, isBase64: boolean = true): Promise<string> => {
+        if (!isBase64) {
+            // If not base64, assume it's a direct upload (though this method usually expects base64)
+            // This is kept for backward compatibility if needed.
+        }
+
         const payload = mimeType.startsWith('video')
             ? { videoBase64: base64Data, mimeType }
             : { audioBase64: base64Data, mimeType };
 
         const data = await api.post<UploadMediaResponse>('/upload-media', payload);
         return data.url;
+    },
+
+    /**
+     * Get a pre-signed URL for direct upload
+     */
+    getUploadUrl: async (mimeType: string, folder: string = 'videos'): Promise<UploadMediaResponse> => {
+        return api.post<UploadMediaResponse>('/get-upload-url', { mimeType, folder });
+    },
+
+    /**
+     * Upload a Blob/File directly to a signed URL
+     */
+    uploadToSignedUrl: async (url: string, blob: Blob | File, mimeType: string): Promise<void> => {
+        const response = await fetch(url, {
+            method: 'PUT',
+            body: blob,
+            headers: {
+                'Content-Type': mimeType
+            }
+        });
+
+        if (!response.ok) {
+            throw new Error(`Upload failed with status ${response.status}`);
+        }
     },
 
     /**

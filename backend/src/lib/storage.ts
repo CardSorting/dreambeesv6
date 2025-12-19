@@ -1,4 +1,5 @@
-import { S3Client } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Upload } from '@aws-sdk/lib-storage';
 import { randomUUID } from 'crypto';
 
@@ -55,4 +56,30 @@ export const uploadFileToStorage = async (base64Data: string, mimeType: string, 
     }
 
     return `${process.env.B2_ENDPOINT}/${bucketName}/${fileName}`;
+};
+
+export const getPresignedUploadUrl = async (mimeType: string, folder: string = 'generated'): Promise<{ url: string; key: string }> => {
+    const bucketName = process.env.B2_BUCKET;
+    if (!bucketName) {
+        throw new Error('B2_BUCKET not configured');
+    }
+
+    const s3 = getB2Client();
+    let extension = mimeType.split('/')[1] || 'bin';
+    if (extension.includes(';')) {
+        extension = extension.split(';')[0];
+    }
+    const fileName = `${folder}/${randomUUID()}.${extension}`;
+
+    const command = new PutObjectCommand({
+        Bucket: bucketName,
+        Key: fileName,
+        ContentType: mimeType,
+        ACL: 'public-read'
+    });
+
+    // Signed URL expires in 1 hour (3600 seconds)
+    const url = await getSignedUrl(s3, command, { expiresIn: 3600 });
+
+    return { url, key: fileName };
 };

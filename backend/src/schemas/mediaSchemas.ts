@@ -10,3 +10,10 @@ export const uploadMediaSchema = z.object({
 });
 
 export type UploadMediaRequest = z.infer<typeof uploadMediaSchema>;
+
+export const getUploadUrlSchema = z.object({
+    mimeType: z.string().min(1),
+    folder: z.string().optional()
+});
+
+export type GetUploadUrlRequest = z.infer<typeof getUploadUrlSchema>;

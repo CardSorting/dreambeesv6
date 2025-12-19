@@ -84,39 +84,33 @@ export const useAudioRecorder = ({
                 // 2. Upload and Persist
                 if (user?.uid && projectData) {
                     try {
-                        // Convert blob to base64
-                        const reader = new FileReader();
-                        reader.readAsDataURL(blob);
-                        reader.onloadend = async () => {
-                            const result = reader.result as string;
-                            const base64data = result.split(',')[1];
+                        setRecorderState(RecorderState.PROCESSING);
 
-                            try {
-                                // Upload Video
-                                const videoUrl = await mediaService.uploadMedia(base64data, 'video/webm');
+                        // 2a. Get Pre-signed URL
+                        const uploadInfo = await mediaService.getUploadUrl('video/webm');
 
-                                // Create Project
-                                const project = await mediaService.createProject({
-                                    userId: user.uid,
-                                    name: `Video ${new Date().toLocaleDateString()}`,
-                                    videoUrl,
-                                    style: projectData.style,
-                                    aspectRatio: projectData.aspectRatio,
-                                    duration: projectData.duration,
-                                    lrcContent: projectData.lrcContent,
-                                    scenes: projectData.scenes
-                                });
+                        // 2b. Upload directly to storage
+                        await mediaService.uploadToSignedUrl(uploadInfo.uploadUrl!, blob, 'video/webm');
 
-                                trackAction('projectSaved', { projectId: (project as any).id });
+                        // 2c. Create Project with the public URL
+                        const videoUrl = uploadInfo.publicUrl!;
+                        const project = await mediaService.createProject({
+                            userId: user.uid,
+                            name: `Video ${new Date().toLocaleDateString()}`,
+                            videoUrl,
+                            style: projectData.style,
+                            aspectRatio: projectData.aspectRatio,
+                            duration: projectData.duration,
+                            lrcContent: projectData.lrcContent,
+                            scenes: projectData.scenes
+                        });
 
-                            } catch (e: any) {
-                                console.error('Failed to save project:', e);
-                                setErrorMsg("Video saved locally, but upload failed: " + e.message);
-                                trackError('projectSaveFailed', e);
-                            }
-                        };
+                        trackAction('projectSaved', { projectId: (project as any).id });
+
                     } catch (e: any) {
-                        console.error('Failed to prepare upload:', e);
+                        console.error('Failed to save project:', e);
+                        setErrorMsg("Video saved locally, but upload failed: " + e.message);
+                        trackError('projectSaveFailed', e);
                     }
                 }
 
