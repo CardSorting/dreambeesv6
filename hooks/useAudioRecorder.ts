@@ -1,17 +1,16 @@
-import { useState, useRef, useCallback } from 'react';
-import { RecorderState, Scene } from '../types';
-import { trackError, trackAction } from '../utils/observability';
-
+import React, { useRef, useEffect, useState } from 'react';
+import { RecorderState } from '../types';
+import { useRecording, RecordingState } from './useRecording';
+import { useProjectSave } from './useProjectSave';
 import { useAuth } from './useAuth';
-import { mediaService } from '../services/data/mediaService';
+import { Scene } from '../types';
 
 interface UseAudioRecorderProps {
     audioRef: React.RefObject<HTMLAudioElement>;
-    visualizerRef: React.RefObject<any>; // Using any for now as Ref type is in App
+    visualizerRef: React.RefObject<any>;
     audioContextRef: React.MutableRefObject<AudioContext | null>;
     sourceNodeRef: React.MutableRefObject<MediaElementAudioSourceNode | null>;
     initAudioSystem: () => void;
-    // Additional context needed for creating the project
     projectData?: {
         scenes: Scene[];
         lrcContent: string;
@@ -30,14 +29,93 @@ export const useAudioRecorder = ({
     projectData
 }: UseAudioRecorderProps) => {
     const { user } = useAuth();
-    const [recorderState, setRecorderState] = useState<RecorderState>(RecorderState.IDLE);
+
+    // Derived state mapping
+    const mapRecordingState = (state: RecordingState, isSaving: boolean): RecorderState => {
+        if (isSaving) return RecorderState.PROCESSING;
+        switch (state) {
+            case RecordingState.RECORDING: return RecorderState.RECORDING;
+            case RecordingState.STOPPED: return RecorderState.COMPLETED; // Temporarily completed before upload starts? 
+            // Actually, the flow is: Recording -> Stopped (Blob avail) -> Uploading (Processing) -> Completed
+            // So we'll handle this logic in the callbacks.
+            default: return RecorderState.IDLE;
+        }
+    };
+
+    // We keep a local "composite" state for the UI because the sub-hooks have their own states
+    const [uiState, setUiState] = useState<RecorderState>(RecorderState.IDLE);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
-    const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+
+    const { saveProject, isSaving, saveError } = useProjectSave();
+
+    const handleRecordingStop = async (blob: Blob) => {
+        console.log('handleRecordingStop called. Blob size:', blob.size);
+        setUiState(RecorderState.PROCESSING);
+
+        // 1. Download Backup (keep existing behavior)
+        try {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `dreambees_${Date.now()}.webm`;
+            a.click();
+        } catch (e) {
+            console.warn("Failed to download local backup", e);
+        }
+
+        console.log('Checking upload conditions:', {
+            hasUser: !!user?.uid,
+            userId: user?.uid,
+            hasProjectData: !!projectData
+        });
+
+        // 2. Upload & Save
+        if (user?.uid && projectData) {
+            console.log('Starting upload flow...');
+            try {
+                await saveProject({
+                    userId: user.uid,
+                    blob,
+                    mimeType: blob.type,
+                    projectData
+                });
+                console.log('Upload flow completed successfully');
+                setUiState(RecorderState.COMPLETED);
+                setTimeout(() => setUiState(RecorderState.IDLE), 3000);
+            } catch (e: any) {
+                console.error('Upload failed in handleRecordingStop:', e);
+                setErrorMsg("Video saved locally, but upload failed: " + e.message);
+                setUiState(RecorderState.IDLE);
+            }
+        } else {
+            console.warn('Skipping upload: Missing user or projectData');
+            // If no user/project data, just finish
+            setUiState(RecorderState.COMPLETED);
+            setTimeout(() => setUiState(RecorderState.IDLE), 3000);
+        }
+    };
+
+    const handleRecordingError = (err: Error) => {
+        setErrorMsg("Recording Error: " + err.message);
+        setUiState(RecorderState.IDLE);
+    };
+
+    const { startRecording: startMediaRecording, stopRecording: stopMediaRecording, recordingState } = useRecording({
+        onStop: handleRecordingStop,
+        onError: handleRecordingError
+    });
+
+    // Sync UI state for IDLE/RECORDING
+    useEffect(() => {
+        if (recordingState === RecordingState.RECORDING) {
+            setUiState(RecorderState.RECORDING);
+        }
+    }, [recordingState]);
+
 
     const startRecording = async () => {
         if (!audioRef.current || !visualizerRef.current) return;
-        setRecorderState(RecorderState.RECORDING);
-        trackAction('startRecording');
+        setErrorMsg(null);
 
         try {
             const canvas = visualizerRef.current.getCanvas();
@@ -54,99 +132,36 @@ export const useAudioRecorder = ({
             const audioTrack = dest.stream.getAudioTracks()[0];
             if (audioTrack) canvasStream.addTrack(audioTrack);
 
-            // Prefer VP9, fallback to VP8 or H264 if needed
-            const options = { mimeType: 'video/webm;codecs=vp9' };
-            if (!MediaRecorder.isTypeSupported(options.mimeType)) {
-                // Fallback
-                console.warn("VP9 not supported, falling back to default");
-                delete (options as any).mimeType;
-            }
+            // Start the actual recording
+            startMediaRecording(canvasStream, 'video/webm;codecs=vp9');
 
-            const recorder = new MediaRecorder(canvasStream, options);
-            const chunks: Blob[] = [];
-            recorder.ondataavailable = (e) => {
-                if (e.data.size > 0) chunks.push(e.data);
-            };
-
-            recorder.onstop = async () => {
-                setRecorderState(RecorderState.PROCESSING);
-                const blob = new Blob(chunks, { type: 'video/webm' });
-
-                // 1. Download locally (backup)
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `dreambees_${Date.now()}.webm`;
-                a.click();
-
-                trackAction('recordingCompleted', { size: blob.size });
-
-                // 2. Upload and Persist
-                if (user?.uid && projectData) {
-                    try {
-                        setRecorderState(RecorderState.PROCESSING);
-
-                        // 2a. Get Pre-signed URL
-                        const uploadInfo = await mediaService.getUploadUrl('video/webm');
-
-                        // 2b. Upload directly to storage
-                        await mediaService.uploadToSignedUrl(uploadInfo.uploadUrl!, blob, 'video/webm');
-
-                        // 2c. Create Project with the public URL
-                        const videoUrl = uploadInfo.publicUrl!;
-                        const project = await mediaService.createProject({
-                            userId: user.uid,
-                            name: `Video ${new Date().toLocaleDateString()}`,
-                            videoUrl,
-                            style: projectData.style,
-                            aspectRatio: projectData.aspectRatio,
-                            duration: projectData.duration,
-                            lrcContent: projectData.lrcContent,
-                            scenes: projectData.scenes
-                        });
-
-                        trackAction('projectSaved', { projectId: (project as any).id });
-
-                    } catch (e: any) {
-                        console.error('Failed to save project:', e);
-                        setErrorMsg("Video saved locally, but upload failed: " + e.message);
-                        trackError('projectSaveFailed', e);
-                    }
-                }
-
-                setRecorderState(RecorderState.COMPLETED);
-                setTimeout(() => setRecorderState(RecorderState.IDLE), 3000);
-            };
-
-            mediaRecorderRef.current = recorder;
-
-            // Reset audio to start
+            // Start audio playback
             audioRef.current.currentTime = 0;
-            recorder.start();
             audioRef.current.play();
 
         } catch (err: any) {
-            console.error(err);
-            trackError('recordingError', err);
-            setErrorMsg("Recording Error: " + err.message);
-            setRecorderState(RecorderState.IDLE);
+            handleRecordingError(err);
         }
     };
 
-    const finishRecording = useCallback(() => {
-        if (mediaRecorderRef.current?.state === 'recording') {
-            mediaRecorderRef.current.stop();
-            audioRef.current?.pause();
-            trackAction('finishRecording');
-        }
-    }, [audioRef]);
+    const finishRecording = () => {
+        stopMediaRecording();
+        audioRef.current?.pause();
+    };
+
+    const retryState = () => {
+        setUiState(RecorderState.IDLE);
+        setErrorMsg(null);
+    }
 
     return {
-        recorderState,
-        setRecorderState, // Exposed if needed
+        recorderState: uiState,
+        setRecorderState: setUiState, // Backwards compat if needed, though simpler not to expose
         startRecording,
         finishRecording,
-        errorMsg,
+        errorMsg: errorMsg || saveError,
         setErrorMsg
     };
 };
+
+

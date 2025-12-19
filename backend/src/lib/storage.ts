@@ -75,7 +75,6 @@ export const getPresignedUploadUrl = async (mimeType: string, folder: string = '
         Bucket: bucketName,
         Key: fileName,
         ContentType: mimeType,
-        ACL: 'public-read'
     });
 
     // Signed URL expires in 1 hour (3600 seconds)

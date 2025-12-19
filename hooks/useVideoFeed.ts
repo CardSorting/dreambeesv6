@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { KaraokeVideo } from '../types';
-import { getFeed } from '../services/data/feedService';
+import { feedService } from '../services/data/feedService';
 
 interface UseVideoFeedReturn {
     videos: KaraokeVideo[];
@@ -23,7 +23,7 @@ export const useVideoFeed = (genre: string = 'All'): UseVideoFeedReturn => {
 
         setLoading(true);
         try {
-            const { videos: newVideos, nextPageToken: newToken } = await getFeed(genre, nextPageToken || undefined);
+            const { videos: newVideos, nextPageToken: newToken } = await feedService.getVideos(nextPageToken || undefined, 10, genre);
 
             if (newVideos.length === 0) {
                 setHasMore(false);
@@ -52,7 +52,7 @@ export const useVideoFeed = (genre: string = 'All'): UseVideoFeedReturn => {
 
         try {
             // Pass null as lastDoc to start from beginning
-            const { videos: newVideos, nextPageToken: newToken } = await getFeed(genre, undefined);
+            const { videos: newVideos, nextPageToken: newToken } = await feedService.getVideos(undefined, 10, genre);
             setVideos(newVideos);
             setNextPageToken(newToken);
             if (newVideos.length === 0) setHasMore(false);

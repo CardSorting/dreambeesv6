@@ -1,12 +1,13 @@
+// Re-export specific types/functions or redirect to new services
+// This file is kept for backward compatibility during refactor
+// Eventually, consumers should import directly from services/data/storageService or services/ai/aiService
+
+import { storageService, UploadMediaResponse } from './storageService';
+import { aiService } from '../../services/ai/aiService';
 import { api } from '../../lib/api';
 import { Scene } from '../../types';
 
-export interface UploadMediaResponse {
-    url: string;
-    uploadUrl?: string;
-    publicUrl?: string;
-    key?: string;
-}
+export type { UploadMediaResponse };
 
 export interface ProjectCreationData {
     userId: string;
@@ -20,15 +21,15 @@ export interface ProjectCreationData {
 }
 
 export const mediaService = {
-    /**
-     * Upload media using pre-signed URL (preferred) or base64 (fallback)
-     */
-    uploadMedia: async (base64Data: string, mimeType: string, isBase64: boolean = true): Promise<string> => {
-        if (!isBase64) {
-            // If not base64, assume it's a direct upload (though this method usually expects base64)
-            // This is kept for backward compatibility if needed.
-        }
+    // --- STORAGE DELEGATION ---
+    uploadMedia: async (base64Data: string, mimeType: string, isBase64: boolean = true) => {
+        // Legacy method support if needed, but we prefer direct usage of storageService in new code
+        // For now, functionality is moved to storageService if we want to support base64 upload there
+        // But the new flow uses Blobs and signed URLs.
+        // We will leave this legacy method here or implement a wrapper if strictly needed.
+        // For this refactor, we are focusing on fixing the upload flow which uses `uploadToSignedUrl`
 
+        // Mock implementation or direct API call if still used elsewhere
         const payload = mimeType.startsWith('video')
             ? { videoBase64: base64Data, mimeType }
             : { audioBase64: base64Data, mimeType };
@@ -37,68 +38,17 @@ export const mediaService = {
         return data.url;
     },
 
-    /**
-     * Get a pre-signed URL for direct upload
-     */
-    getUploadUrl: async (mimeType: string, folder: string = 'videos'): Promise<UploadMediaResponse> => {
-        return api.post<UploadMediaResponse>('/get-upload-url', { mimeType, folder });
-    },
+    getUploadUrl: storageService.getUploadUrl,
+    uploadToSignedUrl: storageService.uploadToSignedUrl,
 
-    /**
-     * Upload a Blob/File directly to a signed URL
-     */
-    uploadToSignedUrl: async (url: string, blob: Blob | File, mimeType: string): Promise<void> => {
-        const response = await fetch(url, {
-            method: 'PUT',
-            body: blob,
-            headers: {
-                'Content-Type': mimeType
-            }
-        });
+    // --- AI DELEGATION ---
+    generateLyrics: aiService.generateLyrics,
+    generateStoryboard: aiService.generateStoryboard,
+    generateImage: aiService.generateImage,
 
-        if (!response.ok) {
-            throw new Error(`Upload failed with status ${response.status}`);
-        }
-    },
-
-    /**
-     * Create a new project
-     */
+    // --- PROJECT ---
+    // This could also be moved to a projectService, but leaving here for now or delegating
     createProject: async (projectData: ProjectCreationData) => {
         return api.post('/projects', projectData);
     },
-
-    /**
-     * Generate lyrics (LRC) from audio
-     */
-    generateLyrics: async (audioUrl: string | null, audioBase64: string | null, mimeType: string) => {
-        const data = await api.post<{ lrc: string }>('/generate-lrc', {
-            audioUrl,
-            audioBase64,
-            mimeType
-        });
-        return data.lrc;
-    },
-
-    /**
-     * Generate storyboard scenes from audio
-     */
-    generateStoryboard: async (audioUrl: string | null, audioBase64: string | null, mimeType: string, style: string, genre: string) => {
-        const data = await api.post<{ scenes: any[] }>('/generate-storyboard', {
-            audioUrl,
-            audioBase64,
-            mimeType,
-            style,
-            genre
-        });
-        return data.scenes;
-    },
-
-    /**
-     * Generate a single image for a scene
-     */
-    generateImage: async (prompt: string) => {
-        const data = await api.post<{ imageUrl: string }>('/generate-image', { prompt });
-        return data.imageUrl;
-    }
 };

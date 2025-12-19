@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { User, KaraokeVideo } from '../types';
-import { getUserVideos, getBookmarkedVideos, getUserProfile } from '../services/data/dataService';
+import { profileService } from '../services/data/profileService';
 import { useAuth } from '../hooks/useAuth';
 
 export const useProfileData = (userId: string) => {
@@ -15,15 +15,15 @@ export const useProfileData = (userId: string) => {
         try {
             // Parallel fetch for speed
             const [profile, userVideos] = await Promise.all([
-                getUserProfile(userId),
-                getUserVideos(userId)
+                profileService.getUserProfile(userId),
+                profileService.getUserVideos(userId)
             ]);
 
             setUser(profile);
             setVideos(userVideos);
 
             if (currentUser && currentUser.uid === userId && profile) {
-                const bookmarks = await getBookmarkedVideos(userId);
+                const bookmarks = await profileService.getBookmarkedVideos(userId);
                 setBookmarkedVideos(bookmarks);
             }
         } catch (err) {
