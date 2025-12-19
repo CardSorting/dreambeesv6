@@ -47,7 +47,9 @@ const AppContent: React.FC = () => {
         processingStatus, recorderState,
         // Access
         startRecording, onReanalyze,
-        startProcessing
+        startProcessing,
+        // Handlers
+        handleTimeUpdate, handleLoadedMetadata, handleEnded
     } = useAppOrchestration();
 
     const combinedError = processingError || recorderError;
@@ -87,7 +89,14 @@ const AppContent: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-slate-950 text-white font-sans selection:bg-indigo-500/30">
-            <audio ref={audioRef} src={audioSrc || undefined} crossOrigin="anonymous" />
+            <audio
+                ref={audioRef}
+                src={audioSrc || undefined}
+                crossOrigin="anonymous"
+                onTimeUpdate={handleTimeUpdate}
+                onLoadedMetadata={handleLoadedMetadata}
+                onEnded={handleEnded}
+            />
 
             {/* Global Actions Overlay */}
             <div className="fixed top-6 right-6 z-[100] flex items-center gap-4">

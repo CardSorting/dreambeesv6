@@ -9,6 +9,7 @@ interface VisualizerCanvasProps {
   height: number;
   isPlaying: boolean;
   analyser: AnalyserNode | null;
+  audioRef?: React.RefObject<HTMLAudioElement>;
   watermarkText?: string;
 }
 
@@ -34,6 +35,7 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
   height,
   isPlaying,
   analyser,
+  audioRef,
   watermarkText = "DreamBees",
 }, ref) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -45,6 +47,7 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
   const lyricsRef = useRef(lyrics);
   const scenesRef = useRef(scenes);
   const analyserRef = useRef(analyser);
+
 
   useImperativeHandle(ref, () => ({
     getCanvas: () => canvasRef.current,
@@ -97,7 +100,10 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
     const render = () => {
       const w = canvas.width;
       const h = canvas.height;
-      const t = currentTimeRef.current;
+
+      // Use direct audio ref time if available for frame-perfect sync, otherwise fallback to React state time
+      const t = audioRef && audioRef.current ? audioRef.current.currentTime : currentTimeRef.current;
+
 
       // --- 1. Audio Analysis ---
       let bassScale = 1.0;

@@ -140,6 +140,7 @@ const StudioView: React.FC<StudioViewProps> = ({
                             height={canvasHeight}
                             isPlaying={isPlaying}
                             analyser={analyser}
+                            audioRef={audioRef}
                             watermarkText="DreamBees"
                         />
                     </div>
@@ -162,7 +163,7 @@ const StudioView: React.FC<StudioViewProps> = ({
                         <div className="relative group h-2 bg-slate-800 rounded-full cursor-pointer">
                             <div
                                 className="absolute left-0 top-0 bottom-0 bg-indigo-500 rounded-full group-hover:bg-indigo-400 transition-colors"
-                                style={{ width: `${(currentTime / duration) * 100}%` }}
+                                style={{ width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%` }}
                             />
                             <input
                                 type="range"

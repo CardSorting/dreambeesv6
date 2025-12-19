@@ -97,26 +97,25 @@ export const useAppOrchestration = () => {
     }, [setHasApiKey]);
 
     // Sync Audio Playback
-    useEffect(() => {
-        const audio = audioRef.current;
-        if (!audio) return;
+    // Audio Event Handlers (passed to <audio> tag)
+    const handleTimeUpdate = useCallback(() => {
+        if (audioRef.current) {
+            setCurrentTime(audioRef.current.currentTime);
+        }
+    }, [setCurrentTime]);
 
-        const updateTime = () => setCurrentTime(audio.currentTime);
-        const updateDuration = () => setDuration(audio.duration);
-        const onEnded = () => {
-            setIsPlaying(false);
-            if (recorderState === RecorderState.RECORDING) finishRecording();
-        };
+    const handleLoadedMetadata = useCallback(() => {
+        if (audioRef.current) {
+            setDuration(audioRef.current.duration);
+        }
+    }, [setDuration]);
 
-        audio.addEventListener('timeupdate', updateTime);
-        audio.addEventListener('loadedmetadata', updateDuration);
-        audio.addEventListener('ended', onEnded);
-        return () => {
-            audio.removeEventListener('timeupdate', updateTime);
-            audio.removeEventListener('loadedmetadata', updateDuration);
-            audio.removeEventListener('ended', onEnded);
-        };
-    }, [recorderState, finishRecording, setCurrentTime, setDuration, setIsPlaying]);
+    const handleEnded = useCallback(() => {
+        setIsPlaying(false);
+        if (recorderState === RecorderState.RECORDING) {
+            finishRecording();
+        }
+    }, [recorderState, finishRecording, setIsPlaying]);
 
     // Sync Volume
     useEffect(() => {
@@ -208,6 +207,11 @@ export const useAppOrchestration = () => {
         // Direct controls if needed
         startRecording,
         onReanalyze: () => useProject().audioFile && startProcessing(useProject().audioFile!),
-        startProcessing
+        startProcessing,
+
+        // Audio Handlers
+        handleTimeUpdate,
+        handleLoadedMetadata,
+        handleEnded
     };
 };
