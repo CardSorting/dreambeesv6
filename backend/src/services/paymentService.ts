@@ -64,52 +64,44 @@ export const getUserByStripeCustomerId = async (stripeCustomerId: string) => {
 export const updateSubscriptionStatus = async (subscription: Stripe.Subscription, customerId: string) => {
     let userDoc = await getUserByStripeCustomerId(customerId);
 
-    // If not found, log warning (user might not be linked yet if webhook arrives before completion processed? unlikely if we link on checkout completed)
     if (!userDoc) {
         console.warn(`User not found for Stripe Customer ID: ${customerId}`);
         return;
     }
 
     const userId = userDoc.id;
-
-    // Simplify subscription data for Firestore
     const subAny = subscription as any;
-    const subscriptionData = {
-        id: subscription.id,
-        status: subscription.status,
-        priceId: subscription.items.data[0].price.id,
+    const priceId = subscription.items.data[0].price.id;
+    const tier = getTierFromPriceId(priceId);
+
+    // Prepare denormalized data for the main user document
+    // We update this for ANY status change so the user doc is always the source of truth
+    const userUpdateData = {
+        subscriptionStatus: subscription.status,
+        subscriptionTier: tier,
+        subscriptionId: subscription.id,
         currentPeriodEnd: new Date(subAny.current_period_end * 1000),
         cancelAtPeriodEnd: subscription.cancel_at_period_end,
-        customerId: customerId,
+        stripeCustomerId: customerId,
+        stripeSubscriptionId: subscription.id,
+        updatedAt: new Date()
+    };
+
+    // 1. Update main user document (Denormalization)
+    await db.collection('users').doc(userId).set(userUpdateData, { merge: true });
+
+    // 2. Keep the subcollection for history/detailed logs if needed (optional but good for audit)
+    const subscriptionData = {
+        ...userUpdateData,
+        priceId: priceId,
         items: subscription.items.data.map(item => ({
             id: item.id,
             priceId: item.price.id,
             quantity: item.quantity
         })),
-        tier: getTierFromPriceId(subscription.items.data[0].price.id) // Helper to determine tier
     };
 
     await db.collection('users').doc(userId).collection('subscriptions').doc(subscription.id).set(subscriptionData, { merge: true });
-
-    // Also update the main user document with the active subscription info for easier access
-    if (subscription.status === 'active' || subscription.status === 'trialing') {
-        const tier = getTierFromPriceId(subscription.items.data[0].price.id);
-        await db.collection('users').doc(userId).set({
-            subscriptionStatus: subscription.status,
-            subscriptionTier: tier,
-            subscriptionId: subscription.id
-        }, { merge: true });
-    } else {
-        // If subscription is not active, we might want to downgrade/remove status on user doc, 
-        // but be careful not to overwrite if they have another active sub. 
-        // For now, let's just update if the ID matches what's there
-        const userData = userDoc.data();
-        if (userData?.subscriptionId === subscription.id) {
-            await db.collection('users').doc(userId).set({
-                subscriptionStatus: subscription.status,
-            }, { merge: true });
-        }
-    }
 }
 
 const getTierFromPriceId = (priceId: string): string => {

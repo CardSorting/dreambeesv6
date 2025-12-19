@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { getSubscriptionStatus } from '../services/payment/paymentService';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { Subscription } from '../types';
 import { useAuth } from '../hooks/useAuth';
 
@@ -10,35 +11,49 @@ export const useSubscription = () => {
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
+        let unsubscribe: () => void;
+
         if (user) {
-            loadSubscription();
+            setLoading(true);
+            const userRef = doc(db, 'users', user.uid);
+
+            unsubscribe = onSnapshot(userRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    // Check if user has subscription data
+                    if (data.subscriptionTier && data.subscriptionStatus) {
+                        setSubscription({
+                            id: data.subscriptionId || data.stripeSubscriptionId,
+                            userId: user.uid,
+                            status: data.subscriptionStatus,
+                            tier: data.subscriptionTier,
+                            currentPeriodStart: 0, // Not currently tracked in denormalized data
+                            currentPeriodEnd: data.currentPeriodEnd?.toMillis() || 0,
+                            cancelAtPeriodEnd: data.cancelAtPeriodEnd || false,
+                            stripeSubscriptionId: data.stripeSubscriptionId,
+                            stripeCustomerId: data.stripeCustomerId
+                        });
+                    } else {
+                        setSubscription(null);
+                    }
+                } else {
+                    setSubscription(null);
+                }
+                setLoading(false);
+            }, (err) => {
+                console.error("Subscription listener error:", err);
+                setError("Failed to listen for subscription updates");
+                setLoading(false);
+            });
         } else {
             setSubscription(null);
             setLoading(false);
         }
+
+        return () => {
+            if (unsubscribe) unsubscribe();
+        };
     }, [user]);
-
-    const loadSubscription = async () => {
-        if (!user) return;
-
-        setLoading(true);
-        setError(null);
-
-        try {
-            const result = await getSubscriptionStatus(user.uid);
-
-            if (result.success && result.subscription) {
-                setSubscription(result.subscription);
-            } else {
-                setSubscription(null);
-            }
-        } catch (err: any) {
-            setError(err.message || 'Failed to load subscription');
-            setSubscription(null);
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const isPro = subscription?.tier === 'pro' || subscription?.tier === 'premium';
     const isPremium = subscription?.tier === 'premium';
@@ -51,7 +66,7 @@ export const useSubscription = () => {
         isPro,
         isPremium,
         isActive,
-        refetch: loadSubscription,
+        refetch: async () => { console.log("Realtime subscription updates enabled"); },
     };
 };
 
