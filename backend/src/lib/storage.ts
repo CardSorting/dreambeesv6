@@ -30,7 +30,10 @@ export const uploadFileToStorage = async (base64Data: string, mimeType: string, 
 
     const s3 = getB2Client();
     const buffer = Buffer.from(base64Data, 'base64');
-    const extension = mimeType.split('/')[1] || 'bin';
+    let extension = mimeType.split('/')[1] || 'bin';
+    if (extension.includes(';')) {
+        extension = extension.split(';')[0];
+    }
     const fileName = `${folder}/${randomUUID()}.${extension}`;
 
     const upload = new Upload({
