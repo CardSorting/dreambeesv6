@@ -6,6 +6,7 @@ import { useSceneSync } from '../../hooks/useSceneSync';
 import { useLyricSync } from '../../hooks/useLyricSync';
 import VideoBackground from './VideoBackground';
 import LyricsOverlay from './LyricsOverlay';
+import { getCDNUrl } from '../../utils/cdnUtils';
 
 // --- Error/Retry Overlay ---
 interface ErrorOverlayProps {
@@ -69,6 +70,12 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video, isActive }) => {
         }
     }, [video.audioUrl]);
 
+    const videoSrc = useMemo(() => {
+        // Use CDN for playback to robustify streaming
+        // For videos: streaming auto-format often helps, but raw file is usually safer for simple playback unless using HLS
+        return getCDNUrl(video.audioUrl);
+    }, [video.audioUrl]);
+
     return (
         <div className="absolute inset-0 w-full h-full bg-slate-950">
             {/* 
@@ -78,7 +85,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video, isActive }) => {
            */}
             <video
                 ref={mediaRef}
-                src={video.audioUrl}
+                src={videoSrc}
                 preload="auto"
                 playsInline
                 loop

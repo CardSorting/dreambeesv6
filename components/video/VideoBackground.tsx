@@ -1,6 +1,7 @@
 import React, { memo, useMemo } from 'react';
 import { KaraokeVideo, Scene } from '../../types';
 import { getVideoGradient } from '../../utils/videoUtils';
+import { getCDNUrl } from '../../utils/cdnUtils';
 
 interface VideoBackgroundProps {
     video: KaraokeVideo;
@@ -23,7 +24,7 @@ const VideoBackground = memo(({ video, currentScene }: VideoBackgroundProps) => 
                     <div className="absolute inset-0 transition-opacity duration-1000">
                         <img
                             key={currentScene.id}
-                            src={currentScene.imageUrl}
+                            src={getCDNUrl(currentScene.imageUrl, { width: 800, quality: 80, format: 'auto' })}
                             alt={currentScene.description}
                             className="w-full h-full object-cover opacity-60 animate-ken-burns"
                         />
