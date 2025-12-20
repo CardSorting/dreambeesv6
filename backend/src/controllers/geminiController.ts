@@ -7,11 +7,11 @@ import { sendSuccess, sendError } from '../utils/ApiResponse.js';
 export const generateImage = async (req: RequestWithId, res: Response) => {
     const requestId = req.id;
     try {
-        const { prompt, aspectRatio } = req.body;
+        const { prompt, aspectRatio, imageUrls } = req.body;
         if (!prompt) return sendError(res, "BAD_REQUEST", "Prompt is required", 400);
 
-        logger.info('Generating image', { requestId, data: { prompt, aspectRatio } });
-        const imageUrl = await aiService.generateImage(prompt, requestId, aspectRatio);
+        logger.info('Generating image', { requestId, data: { prompt, aspectRatio, hasImages: !!imageUrls?.length } });
+        const imageUrl = await aiService.generateImage(prompt, requestId, aspectRatio, imageUrls);
 
         sendSuccess(res, { imageUrl });
     } catch (error: any) {

@@ -13,21 +13,21 @@ async function run() {
     fal.config({ credentials: process.env.FAL_KEY });
 
     const prompt = "A hyper-realistic landscape, 8k, detailed texture";
-    const imageSize = "landscape_16_9";
+    const imageSize = "1536x1024";
 
-    console.log("Submitting Fal AI request (Z-Image Turbo)...");
+    console.log("Submitting Fal AI request (GPT-Image 1.5)...");
     console.log("Prompt:", prompt);
     console.log("Image Size:", imageSize);
 
     try {
-        const result = await fal.subscribe("fal-ai/z-image/turbo", {
+        const result = await fal.subscribe("fal-ai/gpt-image-1.5", {
             input: {
                 prompt: prompt,
                 image_size: imageSize,
-                num_inference_steps: 4,
-                seed: Math.floor(Math.random() * 1000000),
-                enable_safety_checker: true,
-                sync_mode: false
+                background: "auto",
+                quality: "high",
+                num_images: 1,
+                output_format: "png"
             },
             logs: true
         });

@@ -9,14 +9,14 @@ interface ImageSize {
     height: number;
 }
 
-type FalImageSizeInput = "landscape_16_9" | "portrait_16_9" | "square_hd" | "landscape_4_3" | "portrait_4_3" | "square";
+type FalImageSizeInput = "auto" | "1024x1024" | "1536x1024" | "1024x1536";
 
 const RATIO_TO_FAL_SIZE: Record<string, FalImageSizeInput> = {
-    "16:9": "landscape_16_9",
-    "9:16": "portrait_16_9",
-    "1:1": "square_hd",
-    "4:3": "landscape_4_3",
-    "3:4": "portrait_4_3"
+    "16:9": "1536x1024",
+    "9:16": "1024x1536",
+    "1:1": "1024x1024",
+    "4:3": "1536x1024",
+    "3:4": "1024x1536"
 };
 
 const STORAGE_PATHS = {
@@ -78,7 +78,7 @@ export class FalService {
         return null;
     }
 
-    async generateImage(prompt: string, requestId?: string, aspectRatio: string = "16:9"): Promise<string> {
+    async generateImage(prompt: string, requestId?: string, aspectRatio: string = "16:9", imageUrls?: string[]): Promise<string> {
         if (!process.env.FAL_KEY) {
             logger.error("FAL_KEY is missing in backend environment variables");
             throw new AppError("Backend configuration error: FAL_KEY missing", 500, "CONFIG_ERROR");
@@ -99,17 +99,27 @@ export class FalService {
         const imageSize = this.getDimensions(aspectRatio);
 
         try {
-            logger.info("Submitting Fal AI request", { requestId, data: { prompt, imageSize } });
+            logger.info("Submitting Fal AI request (GPT-Image 1.5)", { requestId, data: { prompt, imageSize, hasImages: !!imageUrls?.length } });
 
-            const result = await fal.subscribe("fal-ai/z-image/turbo", {
-                input: {
-                    prompt: prompt,
-                    image_size: imageSize,
-                    num_inference_steps: 4,
-                    seed: Math.floor(Math.random() * 1000000),
-                    enable_safety_checker: true,
-                    sync_mode: false
-                },
+            const isEdit = imageUrls && imageUrls.length > 0;
+            const modelId = isEdit ? "fal-ai/gpt-image-1.5/edit" : "fal-ai/gpt-image-1.5";
+
+            const input: any = {
+                prompt: prompt,
+                image_size: imageSize,
+                background: "auto",
+                quality: "high",
+                num_images: 1,
+                output_format: "png"
+            };
+
+            if (isEdit) {
+                input.image_urls = imageUrls;
+                input.input_fidelity = "high";
+            }
+
+            const result = await fal.subscribe(modelId, {
+                input,
                 logs: true
             });
 

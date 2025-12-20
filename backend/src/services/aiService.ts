@@ -175,9 +175,9 @@ class AiService {
     }
 
     // Direct image call (used by queue)
-    async generateImage(prompt: string, requestId?: string, aspectRatio?: string) {
+    async generateImage(prompt: string, requestId?: string, aspectRatio?: string, imageUrls?: string[]) {
         try {
-            return await falService.generateImage(prompt, requestId, aspectRatio);
+            return await falService.generateImage(prompt, requestId, aspectRatio, imageUrls);
         } catch (error: any) {
             throw error;
         }

@@ -22,6 +22,8 @@ const cleanNumber = z.preprocess(
 
 export const generateImageSchema = z.object({
     prompt: requiredCleanString,
+    aspectRatio: cleanString,
+    imageUrls: z.array(z.string().url()).optional()
 });
 
 export const generateLrcSchema = z.object({
