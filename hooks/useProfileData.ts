@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth';
 
 // Module-level cache to persist across remounts
 const requestCache: Record<string, number> = {};
+const dataCache: Record<string, { user: User | null; videos: KaraokeVideo[]; bookmarkedVideos: KaraokeVideo[] }> = {};
 
 export const useProfileData = (userId: string) => {
     const { user: currentUser } = useAuth();
@@ -34,10 +35,19 @@ export const useProfileData = (userId: string) => {
         if (now - lastFetch < 2000) { // 2 second global throttle
             console.warn(`[useProfileData] Throttled rapid refetch for user ${userId} (last fetch: ${now - lastFetch}ms ago)`);
 
-            // If we have cached data, we could potentially set loading false here, 
-            // but we don't have the data needed (user/videos) in the cache. 
-            // We just skip the fetch.
-            if (isMounted.current) setLoading(false);
+            // Check if we have cached data to restore
+            const cached = dataCache[userId];
+            if (cached) {
+                console.log(`[useProfileData] Restoring cached data for user ${userId}`);
+                if (isMounted.current) {
+                    setUser(cached.user);
+                    setVideos(cached.videos);
+                    setBookmarkedVideos(cached.bookmarkedVideos);
+                    setLoading(false);
+                }
+            } else {
+                if (isMounted.current) setLoading(false);
+            }
             return;
         }
 
@@ -56,10 +66,14 @@ export const useProfileData = (userId: string) => {
                 setUser(profile);
                 setVideos(userVideos);
 
+                let bookmarks: KaraokeVideo[] = [];
                 if (currentUser && currentUser.uid === userId && profile) {
-                    const bookmarks = await profileService.getBookmarkedVideos(userId);
+                    bookmarks = await profileService.getBookmarkedVideos(userId);
                     if (isMounted.current) setBookmarkedVideos(bookmarks);
                 }
+
+                // Update Cache
+                dataCache[userId] = { user: profile, videos: userVideos, bookmarkedVideos: bookmarks };
             }
         } catch (err: any) {
             console.error("Failed to load profile content", err);
