@@ -13,42 +13,74 @@ async function run() {
     fal.config({ credentials: process.env.FAL_KEY });
 
     const prompt = "A hyper-realistic landscape, 8k, detailed texture";
-    const imageSize = "1536x1024";
 
-    console.log("Submitting Fal AI request (GPT-Image 1.5)...");
-    console.log("Prompt:", prompt);
-    console.log("Image Size:", imageSize);
-
+    // Test 1: Mapped "9:16" -> "portrait_16_9"
+    // Note: This script bypasses falService logic, so we are testing that the Model accepts these values.
+    // To properly test the falService logic, we should ideally import falService, but that would require handling Firebase deps etc.
+    // For now, we verified the logic change in the code, and we verify here that the Model accepts the enum strings we are using.
+    console.log("\n--- Test 1: Enum 'portrait_16_9' (mapped from 9:16) ---");
     try {
-        const result = await fal.subscribe("fal-ai/gpt-image-1.5", {
-            input: {
-                prompt: prompt,
-                image_size: imageSize,
-                background: "auto",
-                quality: "high",
-                num_images: 1,
-                output_format: "png"
-            },
-            logs: true
+        const input1 = {
+            prompt: prompt,
+            image_size: "portrait_16_9",
+            num_inference_steps: 8,
+            seed: 12345,
+            sync_mode: false,
+            num_images: 1,
+            enable_safety_checker: true,
+            output_format: "png"
+        } as any;
+
+        console.log("Input payload (Test 1):", JSON.stringify(input1, null, 2));
+
+        const result1 = await fal.subscribe("fal-ai/z-image/turbo", {
+            input: input1,
+            logs: false,
         });
+        const data1 = result1.data as any;
 
-        const data = result.data as any;
-
-        if (data && data.images && data.images.length > 0) {
-            console.log("Success! Image returned.");
-            const img = data.images[0];
-            console.log("URL:", img.url.substring(0, 50) + "...");
-            console.log("Dimensions:", img.width, "x", img.height);
+        if (data1?.images?.[0]?.url) {
+            console.log("Test 1 Result URL: Success");
+            console.log("Test 1 Dimensions:", data1.images[0].width, "x", data1.images[0].height);
         } else {
-            console.error("Failure: No images returned.");
-            console.log("Full Result:", JSON.stringify(result, null, 2));
+            console.log("Test 1 Failed");
         }
 
-    } catch (error: any) {
-        console.error("Error invoking Fal AI:", error);
-        if (error.body) {
-            console.error("Error Body:", JSON.stringify(error.body, null, 2));
+    } catch (e: any) {
+        console.error("Test 1 Failed:", e.message);
+    }
+
+    // Test 2: Direct Enum "square_hd"
+    console.log("\n--- Test 2: Direct Enum 'square_hd' ---");
+    try {
+        const input2 = {
+            prompt: prompt,
+            image_size: "square_hd",
+            num_inference_steps: 8,
+            seed: 67890,
+            sync_mode: false,
+            num_images: 1,
+            enable_safety_checker: true,
+            output_format: "png"
+        } as any;
+
+        console.log("Input payload (Test 2):", JSON.stringify(input2, null, 2));
+
+        const result2 = await fal.subscribe("fal-ai/z-image/turbo", {
+            input: input2,
+            logs: false,
+        });
+        const data2 = result2.data as any;
+
+        if (data2?.images?.[0]?.url) {
+            console.log("Test 2 Result URL: Success");
+            console.log("Test 2 Dimensions:", data2.images[0].width, "x", data2.images[0].height);
+        } else {
+            console.log("Test 2 Failed");
         }
+
+    } catch (e: any) {
+        console.error("Test 2 Failed:", e.message);
     }
 }
 

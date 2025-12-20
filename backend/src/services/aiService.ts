@@ -370,7 +370,7 @@ class AiService {
                     if (scene.prompt) {
                         this.imageQueue.add({
                             prompt: scene.prompt,
-                            ratio: aspectRatio || '16:9',
+                            ratio: aspectRatio || '9:16',
                             requestId: `bg-pregen-${Date.now()}-${idx}`
                         });
                     }

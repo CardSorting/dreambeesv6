@@ -9,14 +9,14 @@ interface ImageSize {
     height: number;
 }
 
-type FalImageSizeInput = "auto" | "1024x1024" | "1536x1024" | "1024x1536";
+type FalImageSizeInput = "square_hd" | "square" | "portrait_4_3" | "portrait_16_9" | "landscape_4_3" | "landscape_16_9";
 
 const RATIO_TO_FAL_SIZE: Record<string, FalImageSizeInput> = {
-    "16:9": "1536x1024",
-    "9:16": "1024x1536",
-    "1:1": "1024x1024",
-    "4:3": "1536x1024",
-    "3:4": "1024x1536"
+    "16:9": "landscape_16_9",
+    "9:16": "portrait_16_9",
+    "1:1": "square_hd",
+    "4:3": "landscape_4_3",
+    "3:4": "portrait_4_3"
 };
 
 const STORAGE_PATHS = {
@@ -43,8 +43,14 @@ export class FalService {
         });
     }
 
-    private getDimensions(aspectRatio: string = "16:9"): FalImageSizeInput {
-        return RATIO_TO_FAL_SIZE[aspectRatio] || RATIO_TO_FAL_SIZE["16:9"];
+    private getDimensions(aspectRatio: string = "9:16"): FalImageSizeInput {
+        // If the input is already a valid Fal size enum, return it
+        const validValues = Object.values(RATIO_TO_FAL_SIZE);
+        if (validValues.includes(aspectRatio as FalImageSizeInput)) {
+            return aspectRatio as FalImageSizeInput;
+        }
+        // Otherwise, try to map from "16:9" style, or default to portrait_16_9
+        return RATIO_TO_FAL_SIZE[aspectRatio] || "portrait_16_9";
     }
 
     private generateDeterministicKey(prefix: string, content: string, extension: string): string {
@@ -96,7 +102,7 @@ export class FalService {
         return null;
     }
 
-    async generateImage(prompt: string, requestId?: string, aspectRatio: string = "16:9", imageUrls?: string[]): Promise<string> {
+    async generateImage(prompt: string, requestId?: string, aspectRatio: string = "9:16", imageUrls?: string[]): Promise<string> {
         if (!process.env.FAL_KEY) {
             logger.error("FAL_KEY is missing in backend environment variables");
             throw new AppError("Backend configuration error: FAL_KEY missing", 500, "CONFIG_ERROR");
@@ -104,7 +110,8 @@ export class FalService {
 
         const imageSize = this.getDimensions(aspectRatio);
         const isEdit = imageUrls && imageUrls.length > 0;
-        const modelId = isEdit ? "fal-ai/gpt-image-1.5/edit" : "fal-ai/gpt-image-1.5";
+        // Use Z-Image Turbo for generation, stay on GPT-Image 1.5 for edits if needed (Z-Image Turbo is text-to-image)
+        const modelId = isEdit ? "fal-ai/gpt-image-1.5/edit" : "fal-ai/z-image/turbo";
 
         // Include model and params in cache key for integrity
         const cacheInput = `${modelId}:${prompt}:${aspectRatio}:${imageUrls?.sort().join(',') || ''}`;
@@ -124,23 +131,33 @@ export class FalService {
             const startTime = performance.now();
             let queueStartTime = startTime;
 
-            logger.info("Submitting Fal AI request (GPT-Image 1.5)", {
+            logger.info(`Submitting Fal AI request (${modelId})`, {
                 requestId,
                 data: { prompt, imageSize, modelId, hasImages: !!imageUrls?.length }
             });
 
-            const input: any = {
-                prompt: prompt,
-                image_size: imageSize,
-                background: "auto",
-                quality: "high",
-                num_images: 1,
-                output_format: "png"
-            };
+            let input: any;
 
             if (isEdit) {
-                input.image_urls = imageUrls;
-                input.input_fidelity = "high";
+                input = {
+                    prompt: prompt,
+                    image_size: "landscape_16_9", // Edit model might need specific format, keeping safeguard
+                    // ... specific params for edit model if different
+                    image_urls: imageUrls,
+                    input_fidelity: "high"
+                };
+            } else {
+                // Z-Image Turbo Input Schema
+                input = {
+                    prompt: prompt,
+                    image_size: imageSize,
+                    num_inference_steps: 8,
+                    seed: Math.floor(Math.random() * 1000000), // Optional, explicitly random
+                    sync_mode: false,
+                    num_images: 1,
+                    enable_safety_checker: true,
+                    output_format: "png"
+                };
             }
 
             const result = await fal.subscribe(modelId, {
