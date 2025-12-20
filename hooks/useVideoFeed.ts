@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { KaraokeVideo } from '../types';
 import { feedService } from '../services/data/feedService';
 
@@ -17,10 +17,13 @@ export const useVideoFeed = (genre: string = 'All'): UseVideoFeedReturn => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [hasMore, setHasMore] = useState(true);
+    const isLoadingRef = useRef(false);
+
 
     const loadMore = useCallback(async () => {
-        if (loading || !hasMore) return;
+        if (isLoadingRef.current || !hasMore) return;
 
+        isLoadingRef.current = true;
         setLoading(true);
         try {
             const { videos: newVideos, nextPageToken: newToken } = await feedService.getVideos(nextPageToken || undefined, 10, genre);
@@ -34,24 +37,33 @@ export const useVideoFeed = (genre: string = 'All'): UseVideoFeedReturn => {
                     const uniqueNew = newVideos.filter(v => !existingIds.has(v.id));
                     return [...prev, ...uniqueNew];
                 });
-                setNextPageToken(newToken);
+
+                // Only update token if it's different and not null (unless it's the end)
+                if (newToken !== nextPageToken) {
+                    setNextPageToken(newToken);
+                } else if (!newToken) {
+                    setHasMore(false);
+                }
             }
         } catch (err) {
             setError('Failed to load videos');
             console.error(err);
         } finally {
+            isLoadingRef.current = false;
             setLoading(false);
         }
-    }, [genre, nextPageToken, loading, hasMore]);
+    }, [genre, nextPageToken, hasMore]);
 
     const refresh = useCallback(async () => {
+        if (isLoadingRef.current) return;
+
+        isLoadingRef.current = true;
         setLoading(true);
         setHasMore(true);
         setNextPageToken(null);
-        setVideos([]); // Optional: clear immediately or wait
+        // setVideos([]); // Optional: keep old videos while loading for smoother UX
 
         try {
-            // Pass null as lastDoc to start from beginning
             const { videos: newVideos, nextPageToken: newToken } = await feedService.getVideos(undefined, 10, genre);
             setVideos(newVideos);
             setNextPageToken(newToken);
@@ -59,9 +71,11 @@ export const useVideoFeed = (genre: string = 'All'): UseVideoFeedReturn => {
         } catch (err) {
             setError('Failed to refresh feed');
         } finally {
+            isLoadingRef.current = false;
             setLoading(false);
         }
     }, [genre]);
+
 
     // Initial load
     useEffect(() => {

@@ -8,10 +8,13 @@ import {
 } from '../services/data/dataService';
 import { KaraokeVideo } from '../types';
 
+// Session-level cache to prevent re-counting if components remount
+const sessionViewCache = new Set<string>();
+
 export const useVideoActions = (video: KaraokeVideo, isActive: boolean, onAuthRequired?: () => void) => {
     const { user: currentUser } = useAuth();
     const [bookmarked, setBookmarked] = useState(false);
-    const [hasCountedView, setHasCountedView] = useState(false);
+    const [hasCountedView, setHasCountedView] = useState(sessionViewCache.has(video.id));
     const [showShareToast, setShowShareToast] = useState(false);
 
     // Initial bookmark check
@@ -27,17 +30,24 @@ export const useVideoActions = (video: KaraokeVideo, isActive: boolean, onAuthRe
         return () => { mounted = false; };
     }, [currentUser, video.id, isActive]);
 
-    // View counting logic
+    // View counting logic with session persistence and throttle
     useEffect(() => {
         let timer: NodeJS.Timeout;
-        if (isActive && !hasCountedView) {
+
+        // Only count if active, not already counted in session, and not already counted this mount
+        if (isActive && !hasCountedView && !sessionViewCache.has(video.id)) {
             timer = setTimeout(() => {
                 incrementViewCount(video.id);
+                sessionViewCache.add(video.id);
                 setHasCountedView(true);
             }, 3000);
         }
-        return () => clearTimeout(timer);
+
+        return () => {
+            if (timer) clearTimeout(timer);
+        };
     }, [isActive, video.id, hasCountedView]);
+
 
     const toggleBookmark = useCallback(async (e?: React.MouseEvent) => {
         e?.stopPropagation();
