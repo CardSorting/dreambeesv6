@@ -23,9 +23,13 @@ export const useVideoPlayback = (
             // Force pause on unmount to prevent background audio
             activeRef.current = false;
             if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current.removeAttribute('src'); // Detach media
-                audioRef.current.load();
+                if (audioRef.current) {
+                    audioRef.current.pause();
+                    // Do NOT remove attribute or load(), as this can break React Strict Mode re-mounts
+                    // where the DOM node is reused or props aren't re-applied.
+                    // audioRef.current.removeAttribute('src'); 
+                    // audioRef.current.load();
+                }
             }
         };
     }, []);
@@ -157,10 +161,22 @@ export const useVideoPlayback = (
         };
 
         const handleError = (e: Event) => {
-            console.error("Audio Error:", e);
+            const err = audio.error;
+            const errorMap = {
+                1: 'MEDIA_ERR_ABORTED',
+                2: 'MEDIA_ERR_NETWORK',
+                3: 'MEDIA_ERR_DECODE',
+                4: 'MEDIA_ERR_SRC_NOT_SUPPORTED',
+            };
+            const code = err ? err.code : 0;
+            const msg = err ? err.message : 'Unknown';
+            const type = errorMap[code as keyof typeof errorMap] || 'UNKNOWN';
+
+            console.error(`[useVideoPlayback] Audio Error for ${video.id}:`, { code, type, msg, src: audio.src, networkState: audio.networkState });
+
             if (isMounted.current) {
                 setIsPlaying(false);
-                setError('Error loading audio');
+                setError(`Error: ${type} (${code})`);
             }
         };
 

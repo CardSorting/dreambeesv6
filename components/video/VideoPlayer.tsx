@@ -13,9 +13,13 @@ interface ErrorOverlayProps {
     onRetry: () => void;
 }
 const ErrorOverlay = ({ error, onRetry }: ErrorOverlayProps) => (
-    <div className="absolute inset-0 flex items-center justify-center bg-black/60 z-[100] backdrop-blur-sm">
+    <div className="absolute inset-0 flex items-center justify-center bg-black/60 z-[100] backdrop-blur-sm pointer-events-auto">
         <button
-            onClick={onRetry}
+            onClick={(e) => {
+                console.log("[VideoPlayer] ErrorOverlay clicked");
+                e.stopPropagation(); // Stop propagation just in case
+                onRetry();
+            }}
             className="flex flex-col items-center gap-4 group"
         >
             <div className="w-16 h-16 rounded-full bg-white/10 flex items-center justify-center group-hover:bg-white/20 transition-all group-hover:scale-110">
