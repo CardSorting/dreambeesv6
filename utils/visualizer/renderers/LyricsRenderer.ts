@@ -50,16 +50,41 @@ export class LyricsRenderer {
             let y = centerY + (offset * lineHeight * 1.6);
 
             if (isCurrent) {
+                // Check for Instrumental Tag
+                if (line.text.toLowerCase().includes('instrumental')) {
+                    const floatOffset = Math.sin(t * 2.0) * (baseSize * 0.1);
+                    const iconY = centerY + floatOffset;
+
+                    // Draw Music Note Emoji as a simple graphical representation
+                    ctx.save();
+                    ctx.translate(dw / 2, iconY);
+                    const beatScale = 1.0 + Math.max(0, bassScale - 1.0) * 0.15;
+                    ctx.scale(beatScale, beatScale);
+
+                    ctx.font = `${baseSize * 2}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    // Glow
+                    ctx.shadowColor = 'rgba(79, 70, 229, 0.6)'; // Indigo-ish glow
+                    ctx.shadowBlur = 30;
+                    ctx.fillText('🎵', 0, 0);
+
+                    // Optional: "Instrumental" label below
+                    ctx.font = `700 ${baseSize * 0.3}px "Inter", sans-serif`;
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+                    ctx.shadowBlur = 0;
+                    ctx.fillText('INSTRUMENTAL', 0, baseSize * 1.5);
+
+                    ctx.restore();
+
+                    // Skip standard text rendering for this line
+                    continue;
+                }
+
                 const floatOffset = Math.sin(t * 2.0) * (baseSize * 0.05);
                 y += floatOffset;
-            }
 
-            if (y < -lineHeight * 4 || y > dh + lineHeight * 4) continue;
-
-            ctx.save();
-            ctx.translate(dw / 2, y);
-
-            if (isCurrent) {
+                // Continue with standard text logic...
                 const beatScale = 1.0 + Math.max(0, bassScale - 1.0) * 0.1;
                 ctx.scale(beatScale, beatScale);
 

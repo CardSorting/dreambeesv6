@@ -2,6 +2,8 @@ import { useRef, useEffect, useCallback } from 'react';
 import { Scene } from '../../types';
 import { useImageLoader } from '../useImageLoader';
 
+import { getCDNUrl } from '../../utils/cdnUtils';
+
 const MAX_IMAGE_CACHE = 15;
 
 /**
@@ -37,20 +39,23 @@ export const useResourceCache = (
         }
 
         // 2. Load missing images
-        activeUrls.forEach(async (url) => {
-            if (!imageCacheRef.current.has(url)) {
+        activeUrls.forEach(async (rawUrl) => {
+            // CRITICAL: Transform URL via CDN utility.
+            // This handles relative paths (e.g. 'generated/cache/...') and optimizes delivery.
+            const url = getCDNUrl(rawUrl, { width });
+
+            if (!imageCacheRef.current.has(rawUrl)) { // Check against rawUrl (key)
                 try {
                     // Load and cache locally
-                    // Note: We use the centralized loader to handle caching/deduplication
-                    const img = await loadImage(url, { width });
+                    const img = await loadImage(url, { width }); // Load transformed URL
 
-                    if (!imageCacheRef.current.has(url)) { // Double check
-                        imageCacheRef.current.set(url, img);
+                    if (!imageCacheRef.current.has(rawUrl)) { // Store by rawUrl (consistent key)
+                        imageCacheRef.current.set(rawUrl, img);
 
                         // Generate bitmap for worker if callback provided
                         if (onBitmapLoaded && 'createImageBitmap' in window) {
                             const bitmap = await createImageBitmap(img);
-                            onBitmapLoaded(url, bitmap);
+                            onBitmapLoaded(rawUrl, bitmap);
                         }
                     }
                 } catch (err) {

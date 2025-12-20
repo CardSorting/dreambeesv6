@@ -26,28 +26,46 @@ interface CDNOptions {
 export const getCDNUrl = (originalUrl: string | null | undefined, options: CDNOptions = {}): string => {
     if (!originalUrl) return '';
 
-    // If it's already a CDN URL or not a firebase URL, leave it alone
-    // (Unless we want to force EVERYTHING through, but safer to start with opt-in)
-    if (!originalUrl.includes('firebasestorage.googleapis.com')) {
+    // If it's already a CDN URL, leave it alone
+    if (originalUrl.includes(CDN_ENDPOINT)) return originalUrl;
+
+    // Check for Firebase Storage URL
+    const isFirebaseUrl = originalUrl.includes('firebasestorage.googleapis.com');
+
+    // Check for known relative storage paths (e.g. generated content or raw storage paths)
+    // Sometimes backend might save "generated/cache/..." directly
+    const isRelativeStoragePath =
+        originalUrl.startsWith('generated/') ||
+        originalUrl.startsWith('videos/') ||
+        originalUrl.startsWith('audio/') ||
+        originalUrl.includes('%2F'); // Encoded slash often indicates a storage path name
+
+    if (!isFirebaseUrl && !isRelativeStoragePath && originalUrl.startsWith('http')) {
+        // External non-firebase URL
         return originalUrl;
     }
 
     try {
-        const urlObj = new URL(originalUrl);
-        const params = new URLSearchParams(urlObj.search);
+        let path = '';
+        let altParam: string | null = null;
+        let finalCdnUrl = '';
 
-        // Firebase storage URLs format: .../b/{bucket}/o/{path}?alt=media...
-        // The "path" is URI encoded.
-        // We typically want the path after `/o/`.
+        if (isFirebaseUrl) {
+            const urlObj = new URL(originalUrl);
+            const params = new URLSearchParams(urlObj.search);
 
-        const pathStart = urlObj.pathname.indexOf('/o/');
-        if (pathStart === -1) return originalUrl;
+            // Firebase storage URLs format: .../b/{bucket}/o/{path}?alt=media...
+            const pathStart = urlObj.pathname.indexOf('/o/');
+            if (pathStart === -1) return originalUrl;
 
-        // Extract the path segment
-        let path = urlObj.pathname.substring(pathStart + 3);
-
-        // Decode it (Firebase encodes slashes as %2F)
-        path = decodeURIComponent(path);
+            // Extract the path segment
+            path = urlObj.pathname.substring(pathStart + 3);
+            path = decodeURIComponent(path);
+            altParam = params.get('alt');
+        } else {
+            // Assume relative path is the path itself (handling encoded slashes if needed)
+            path = decodeURIComponent(originalUrl);
+        }
 
         // Construct Query Params for ImageKit
         const trParams: string[] = [];
@@ -73,23 +91,21 @@ export const getCDNUrl = (originalUrl: string | null | undefined, options: CDNOp
         // or path-based /tr:opt/ in others. Query param is safer for simple integration.
         // However, for pure caching proxy, we just append path.
 
-        let cdnUrl = `${CDN_ENDPOINT}/${path}`;
+        // Construct final URL
+        finalCdnUrl = `${CDN_ENDPOINT}/${path}`;
 
         if (trParams.length > 0) {
             // ImageKit classic URL based transformation
-            cdnUrl = `${cdnUrl}?tr=${trParams.join(',')}`;
+            finalCdnUrl = `${finalCdnUrl}?tr=${trParams.join(',')}`;
         }
 
         // CRITICAL: Preserve the 'alt=media' query param if it existed in the original Firebase URL.
-        // Without this, ImageKit (fetching from Firebase) might receive a JSON metadata response
-        // instead of the actual file content, breaking playback.
-        const altParam = params.get('alt');
         if (altParam === 'media') {
-            const separator = cdnUrl.includes('?') ? '&' : '?';
-            cdnUrl = `${cdnUrl}${separator}alt=media`;
+            const separator = finalCdnUrl.includes('?') ? '&' : '?';
+            finalCdnUrl = `${finalCdnUrl}${separator}alt=media`;
         }
 
-        return cdnUrl;
+        return finalCdnUrl;
 
     } catch (e) {
         console.error('Error transforming CDN URL:', e);
