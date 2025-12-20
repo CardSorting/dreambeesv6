@@ -37,27 +37,33 @@ export const parseLrc = (lrcString: string): LyricLine[] => {
 
       if (!cleanText) continue;
 
-      for (const part of splitParts) {
-        if (part.startsWith('<') && part.endsWith('>')) {
-          const wMatch = /<(\d{2}):(\d{2})(?:\.(\d{2,3}))?>/.exec(part);
-          if (wMatch) {
-            currentStartTime = parseTime(wMatch);
-          }
-        } else {
-          const textPart = part.trim();
-          if (textPart) {
-            // Split by space if there are multiple words between tags
-            const subWords = textPart.split(/\s+/);
-            subWords.forEach((sw) => {
-              if (sw.trim()) {
-                refinedWords.push({
-                  text: sw.trim(),
-                  time: currentStartTime
-                });
-              }
-            });
-          }
-        }
+      // New robust parsing for tags including "gap" tags (e.g. <00:01.00> Word <00:01.50> <00:02.00> NextWord)
+      // We want to capture every timestamp and associate it with the text following it (if any)
+
+      // 1. Find all matches of tags and their positions
+      const matches = [...rawText.matchAll(/<(\d{2}):(\d{2})(?:\.(\d{2,3}))?>/g)];
+
+      if (matches.length > 0) {
+        let lastIndex = 0;
+
+        matches.forEach((match, idx) => {
+          const time = parseTime(match);
+          const tagEndIndex = match.index! + match[0].length;
+
+          // Text belonging to this tag is everything until the next tag or end of string
+          const nextTagIndex = matches[idx + 1] ? matches[idx + 1].index! : rawText.length;
+          const content = rawText.slice(tagEndIndex, nextTagIndex).trim();
+
+          // Always push a word entry if we have a tag. 
+          // If content is empty/gap, it acts as an anchor for the previous word's end.
+          refinedWords.push({
+            text: content, // Can be empty string ""
+            time: time
+          });
+        });
+      } else {
+        // Fallback if no word tags found but line tag exists
+        // (Though usually we expect tags now)
       }
 
       result.push({

@@ -121,13 +121,34 @@ export class DeepgramService {
         const lineStart = this.formatTimestamp(words[0].start);
 
         // Build the line content with <mm:ss.xx> tags before each word
-        const lineContent = words.map(w => {
+        let lineContent = "";
+
+        for (let i = 0; i < words.length; i++) {
+            const w = words[i];
             const wordStart = this.formatTimestamp(w.start);
             const text = w.punctuated_word || w.word;
-            return `<${wordStart}> ${text}`;
-        }).join(" ");
 
-        return `[${lineStart}] ${lineContent}`;
+            lineContent += `<${wordStart}> ${text}`;
+
+            // Check for gap before next word
+            if (i < words.length - 1) {
+                const nextWord = words[i + 1];
+                const gap = nextWord.start - w.end;
+
+                // If explicit gap > 0.3s, mark the end of this current word
+                // so the karaoke wipe stops instead of dragging to next word
+                if (gap > 0.3) {
+                    const gapTime = this.formatTimestamp(w.end);
+                    lineContent += ` <${gapTime}>`;
+                }
+            } else {
+                // End of line - helpful to close the last word?
+                // Usually next line start handles it, but maybe useful.
+                // Let's stick to inter-word gaps for now to fix the "drag" effect.
+            }
+        }
+
+        return `[${lineStart}] ${lineContent.trim()}`;
     }
 
     private formatTimestamp(seconds: number): string {

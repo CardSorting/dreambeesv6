@@ -254,41 +254,51 @@ export class LyricsRenderer {
         if (this.textCache.has(key)) return this.textCache.get(key)!;
 
         ctx.font = font;
-        const words = line.text.split(/\s+/);
-        const lrcWords = line.words || [];
+        ctx.font = font;
+
+        // Use structured words if available, otherwise fallback to splitting text
+        const sourceWords = (line.words && line.words.length > 0)
+            ? line.words.map(w => ({ text: w.text, time: w.time, isGap: !w.text }))
+            : line.text.split(/\s+/).map(t => ({ text: t, time: line.time, isGap: false }));
 
         const lines: WrappedLine[] = [];
-        let currentLineWords: string[] = [];
+        let currentLineWords: { text: string, width: number, time: number, isGap: boolean }[] = [];
         let currentLineWidth = 0;
-        let wordCounter = 0;
 
         const spaceWidth = ctx.measureText(' ').width;
 
         const commitLine = () => {
             if (currentLineWords.length === 0) return;
 
-            const lineText = currentLineWords.join(' ');
+            // Filter out gaps for the text representation to avoid double spaces or weird processing
+            const lineText = currentLineWords.filter(w => !w.isGap).map(w => w.text).join(' ');
+
             const lineLayout: WordLayout[] = [];
             let xOffset = 0;
 
-            currentLineWords.forEach((word) => {
-                const metrics = ctx.measureText(word);
-                const lrcWord = lrcWords[wordCounter];
+            currentLineWords.forEach((wordItem) => {
+                // Gaps have 0 width and don't advance xOffset (unless we want them to?)
+                // Actually they technically have 0 width, so it doesn't matter.
+                // But we don't want to add spaceWidth for them.
 
                 lineLayout.push({
-                    text: word,
-                    width: metrics.width,
+                    text: wordItem.text,
+                    width: wordItem.width,
                     x: xOffset,
-                    startTime: lrcWord ? lrcWord.time : line.time
+                    startTime: wordItem.time
                 });
 
-                xOffset += metrics.width + spaceWidth;
-                wordCounter++;
+                if (!wordItem.isGap) {
+                    xOffset += wordItem.width + spaceWidth;
+                }
             });
+
+            // Adjust width to remove trailing space from calculation
+            const finalWidth = xOffset > 0 ? xOffset - spaceWidth : 0;
 
             lines.push({
                 text: lineText,
-                width: ctx.measureText(lineText).width,
+                width: finalWidth, // centered based on this
                 words: lineLayout
             });
 
@@ -296,14 +306,27 @@ export class LyricsRenderer {
             currentLineWidth = 0;
         };
 
-        words.forEach((word) => {
-            const wordWidth = ctx.measureText(word).width;
-            if (currentLineWidth + wordWidth > maxWidth && currentLineWords.length > 0) {
+        sourceWords.forEach((wordItem) => {
+            const wordWidth = wordItem.text ? ctx.measureText(wordItem.text).width : 0;
+
+            // Should we wrap on a gap? No.
+            // Only wrap if it's a real word and we exceed width
+            if (!wordItem.isGap && currentLineWidth + wordWidth > maxWidth && currentLineWords.length > 0) {
                 commitLine();
             }
-            currentLineWords.push(word);
-            currentLineWidth += wordWidth + spaceWidth;
+
+            currentLineWords.push({
+                text: wordItem.text,
+                width: wordWidth,
+                time: wordItem.time!, // valid now
+                isGap: wordItem.isGap
+            });
+
+            if (!wordItem.isGap) {
+                currentLineWidth += wordWidth + spaceWidth;
+            }
         });
+        commitLine();
         commitLine();
 
         const result = { width: maxWidth, lines, font };
