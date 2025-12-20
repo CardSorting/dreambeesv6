@@ -13,6 +13,7 @@
         "@deepgram/sdk": "^4.11.3",
         "@fal-ai/client": "^1.8.0",
         "@google/genai": "^1.33.0",
+        "@openrouter/sdk": "^0.3.10",
         "@types/node-fetch": "^2.6.13",
         "@types/uuid": "^10.0.0",
         "cors": "^2.8.5",
@@ -20,6 +21,7 @@
         "express": "^4.19.2",
         "firebase-admin": "^13.6.0",
         "node-fetch": "^2.7.0",
+        "openai": "^6.15.0",
         "sharp": "^0.34.5",
         "stripe": "^20.1.0",
         "uuid": "^13.0.0"

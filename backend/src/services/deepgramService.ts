@@ -49,6 +49,32 @@ class DeepgramService {
             throw new AppError(`LRC Generation failed: ${err.message}`, 500);
         }
     }
+
+    async transcribe(audioBase64: string, mimetype: string): Promise<string> {
+        if (!this.deepgram) {
+            throw new AppError("Deepgram service is not configured (missing API Key).", 500);
+        }
+
+        try {
+            const buffer = Buffer.from(audioBase64, 'base64');
+            const { result, error } = await this.deepgram.listen.prerecorded.transcribeFile(
+                buffer,
+                {
+                    mimetype,
+                    model: "nova-2",
+                    smart_format: true,
+                    punctuate: true,
+                }
+            );
+
+            if (error) throw new Error("Deepgram transcription failed");
+
+            return result.results?.channels[0]?.alternatives[0]?.transcript || "";
+        } catch (err: any) {
+            logger.error("Error in DeepgramService transcribe", err);
+            throw new AppError(`Transcription failed: ${err.message}`, 500);
+        }
+    }
 }
 
 export const deepgramService = new DeepgramService();
