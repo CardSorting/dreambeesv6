@@ -90,13 +90,15 @@ class AiService {
                                 
                                 DIRECTIVES:
                                 1. FORMAT: Strictly use standard LRC format: [mm:ss.xx] Lyric text.
-                                2. PRECISION: Use sub-second precision (.xx) for all timestamps. TIMING IS CRITICAL.
-                                3. INSTRUMENTAL BREAKS: If there is a vocal gap longer than 5 seconds, you MUST insert a line: [mm:ss.xx] [Instrumental].
-                                4. STRUCTURE: 
+                                2. ENHANCED LRC: Whenever possible, provide word-level timestamps using the <mm:ss.xx> tag before each word. This is CRITICAL for high-quality karaoke animations.
+                                   Example: [00:10.00] <00:10.00> This <00:10.50> is <00:10.80> a <00:11.00> test
+                                3. PRECISION: Use sub-second precision (.xx) for all timestamps. TIMING IS CRITICAL.
+                                4. INSTRUMENTAL BREAKS: If there is a vocal gap longer than 5 seconds, you MUST insert a line: [mm:ss.xx] [Instrumental].
+                                5. STRUCTURE: 
                                    - Break lines based on natural phrasing and musical breath. 
                                    - Maximum 7-10 words per line for optimal display readability.
-                                5. COMPLETENESS: Capture all audible lyrics, including backing vocals in parentheses: (backings).
-                                6. ENDING: The final timestamp should closely match the end of the last vocal line.
+                                6. COMPLETENESS: Capture all audible lyrics, including backing vocals in parentheses: (backings).
+                                7. ENDING: The final timestamp should closely match the end of the last vocal line.
                                 
                                 OUTPUT: Return ONLY the raw LRC content lines. No prose, no markdown code blocks, no preamble.
                                 `

@@ -1,9 +1,17 @@
 import { LyricLine, ProjectConcept } from '../../../types';
 import { createLinearGradient } from '../utils/RenderingUtils';
 
+interface WordLayout {
+    text: string;
+    width: number;
+    x: number;
+    startTime: number;
+}
+
 interface WrappedLine {
     text: string;
     width: number;
+    words: WordLayout[];
 }
 
 interface CachedTextLayout {
@@ -28,6 +36,8 @@ export class LyricsRenderer {
         bassScale: number,
         concept?: ProjectConcept | null
     ) {
+        if (!lyrics || lyrics.length === 0) return;
+
         const lyrIdx = lyrics.findIndex((l, i, arr) => {
             const nx = arr[i + 1];
             return t >= l.time && (!nx || t < nx.time);
@@ -35,25 +45,25 @@ export class LyricsRenderer {
 
         if (lyrIdx < 0) return;
 
-        const centerY = dh / 2;
-        const baseSize = Math.min(dw * 0.08, 72);
+        const centerY = dh * 0.75; // Lower for better visibility with background
+        const baseSize = Math.min(dw * 0.08, 64);
         const lineHeight = baseSize * 1.3;
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const maxTextWidth = dw * 0.85;
+        const maxTextWidth = dw * 0.9;
 
-        for (let i = lyrIdx - 2; i <= lyrIdx + 2; i++) {
+        for (let i = lyrIdx - 1; i <= lyrIdx + 1; i++) {
             if (i < 0 || i >= lyrics.length) continue;
 
             const line = lyrics[i];
             const offset = i - lyrIdx;
             const isCurrent = i === lyrIdx;
 
-            let y = centerY + (offset * lineHeight * 1.8);
+            let y = centerY + (offset * lineHeight * 1.6);
 
             if (isCurrent) {
-                const floatOffset = Math.sin(t * 3.0) * (baseSize * 0.05);
+                const floatOffset = Math.sin(t * 2.0) * (baseSize * 0.05);
                 y += floatOffset;
             }
 
@@ -63,98 +73,157 @@ export class LyricsRenderer {
             ctx.translate(dw / 2, y);
 
             if (isCurrent) {
-                const beatScale = 1.0 + Math.max(0, bassScale - 1.0) * 0.15;
+                const beatScale = 1.0 + Math.max(0, bassScale - 1.0) * 0.12;
                 ctx.scale(beatScale, beatScale);
 
                 const fontSize = baseSize;
                 const font = `900 ${fontSize}px "Inter Tight", "Inter", sans-serif`;
                 ctx.font = font;
 
-                const wrapped = this.getWrappedText(ctx as CanvasRenderingContext2D, line.text, maxTextWidth, font);
-                const totalHeight = wrapped.lines.length * lineHeight;
+                const layout = this.getLayout(ctx as CanvasRenderingContext2D, line, maxTextWidth, font);
+                const totalHeight = layout.lines.length * lineHeight;
                 const topY = -(totalHeight / 2) + (lineHeight / 2);
 
-                // 1. Draw Background (Dark/Stroke)
-                ctx.shadowColor = 'rgba(0,0,0,0.5)';
-                ctx.shadowBlur = 10;
-                ctx.shadowOffsetY = 4;
+                // --- 1. Render Base Layer (Inactive State) ---
+                const bassIntensity = Math.max(0, bassScale - 1.0);
+                ctx.shadowColor = 'rgba(0,0,0,0.8)';
+                ctx.shadowBlur = 15 + bassIntensity * 20;
+                ctx.shadowOffsetY = 8 + bassIntensity * 10;
 
-                ctx.lineWidth = 10;
-                ctx.strokeStyle = 'rgba(0,0,0, 0.8)';
+                // Multi-stroke technique for maximum readability
+                // Outer thick stroke
+                ctx.lineWidth = fontSize * 0.2;
+                ctx.strokeStyle = 'rgba(0,0,0, 0.95)';
                 ctx.lineJoin = 'round';
-
-                wrapped.lines.forEach((wl, idx) => {
+                layout.lines.forEach((wl, idx) => {
                     const ly = topY + (idx * lineHeight);
                     ctx.strokeText(wl.text, 0, ly);
-                    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                });
+
+                // Inner thinner halo
+                ctx.lineWidth = fontSize * 0.08;
+                ctx.strokeStyle = 'rgba(40, 40, 40, 0.8)';
+                layout.lines.forEach((wl, idx) => {
+                    const ly = topY + (idx * lineHeight);
+                    ctx.strokeText(wl.text, 0, ly);
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
                     ctx.fillText(wl.text, 0, ly);
                 });
 
-                // 2. Draw Active Highlight (Clipped)
-                ctx.save();
+                // --- 2. Render Active "Lit Up" Layer (Clipped) ---
                 const nextLine = lyrics[i + 1];
-                const lineDuration = nextLine ? nextLine.time - line.time : 5;
-                const lineProgress = Math.min(1, Math.max(0, (t - line.time) / lineDuration));
+                const lineEndTime = nextLine ? nextLine.time : (line.words ? line.words[line.words.length - 1].time + 1 : line.time + 5);
+                const lineDuration = lineEndTime - line.time;
+
+                ctx.save();
+
+                // Set highlight style
+                const highlightGradient = createLinearGradient(ctx, -maxTextWidth / 2, 0, maxTextWidth / 2, 0, concept, ['#FFF5C3', '#FDC830', '#F37335']);
+                ctx.fillStyle = highlightGradient;
+                ctx.shadowColor = 'rgba(253, 200, 48, 0.6)';
+                ctx.shadowBlur = 20;
 
                 if (line.words && line.words.length > 0) {
-                    const currentWordIdx = line.words.findIndex((w, wi, arr) => {
-                        const nw = arr[wi + 1];
-                        return t >= w.time && (!nw || t < nw.time);
-                    });
+                    // WORD-LEVEL SWEEP
+                    layout.lines.forEach((wl, lIdx) => {
+                        const ly = topY + (lIdx * lineHeight);
+                        const lineStartX = -wl.width / 2;
 
-                    if (currentWordIdx >= 0) {
-                        const gradient = createLinearGradient(ctx, -maxTextWidth / 2, 0, maxTextWidth / 2, 0, concept, ['#FFF5C3', '#FDC830', '#F37335']);
-                        ctx.fillStyle = gradient;
+                        wl.words.forEach((w, wIdx) => {
+                            const wordStartTime = w.startTime;
+                            const nextWord = wl.words[wIdx + 1] || (layout.lines[lIdx + 1]?.words[0]) || { startTime: lineEndTime };
+                            const wordDuration = Math.max(0.1, nextWord.startTime - wordStartTime);
+                            const wordProgress = Math.min(1, Math.max(0, (t - wordStartTime) / wordDuration));
 
-                        let currentTextIndex = 0;
-                        wrapped.lines.forEach((wl, lIdx) => {
-                            const ly = topY + (lIdx * lineHeight);
-                            const lineWords = wl.text.split(/\s+/).filter(Boolean);
-                            let xOffset = -ctx.measureText(wl.text).width / 2;
+                            if (wordProgress > 0) {
+                                ctx.save();
 
-                            lineWords.forEach(word => {
-                                const wordInfo = line.words?.find((w, wi) => wi >= currentTextIndex && w.text.toLowerCase().includes(word.toLowerCase()));
-                                if (wordInfo) {
-                                    const isPassed = t >= wordInfo.time;
-                                    const isCurrentWord = currentWordIdx >= 0 && line.words?.[currentWordIdx] === wordInfo;
-
-                                    if (isPassed) {
-                                        ctx.save();
-                                        if (isCurrentWord) {
-                                            const wWidth = ctx.measureText(word).width;
-                                            const nw = line.words?.[currentWordIdx + 1];
-                                            const wDur = nw ? nw.time - wordInfo.time : 0.5;
-                                            const wProg = Math.min(1, (t - wordInfo.time) / wDur);
-                                            ctx.beginPath();
-                                            ctx.rect(xOffset, ly - lineHeight / 2, wWidth * wProg, lineHeight);
-                                            ctx.clip();
-                                        }
-                                        ctx.fillText(word, xOffset + ctx.measureText(word).width / 2, ly);
-                                        ctx.restore();
-                                    }
-                                    currentTextIndex++;
+                                // Word pop animation
+                                if (wordProgress < 0.5) {
+                                    const popScale = 1.0 + Math.sin(wordProgress * Math.PI) * 0.1;
+                                    ctx.translate(lineStartX + w.x + w.width / 2, ly);
+                                    ctx.scale(popScale, popScale);
+                                    ctx.translate(-(lineStartX + w.x + w.width / 2), -ly);
                                 }
-                                xOffset += ctx.measureText(word + " ").width;
-                            });
+
+                                // Continuous clipping for the word
+                                ctx.beginPath();
+                                ctx.rect(lineStartX + w.x, ly - lineHeight, w.width * wordProgress, lineHeight * 2);
+                                ctx.clip();
+
+                                ctx.fillText(w.text, lineStartX + w.x + w.width / 2, ly);
+
+                                // Leading Wipe Glow
+                                if (wordProgress < 1.0) {
+                                    ctx.save();
+                                    const glowX = lineStartX + w.x + w.width * wordProgress;
+                                    const glowGrad = ctx.createLinearGradient(glowX - 10, 0, glowX + 10, 0);
+                                    glowGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+                                    glowGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.8)');
+                                    glowGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                                    ctx.fillStyle = glowGrad;
+                                    ctx.fillRect(glowX - 10, ly - lineHeight / 2, 20, lineHeight);
+                                    ctx.restore();
+                                }
+
+                                ctx.restore();
+                            }
+
+                            if (t > wordStartTime + wordDuration) {
+                                // Already passed word - draw fully
+                                ctx.fillText(w.text, lineStartX + w.x + w.width / 2, ly);
+                            }
                         });
-                    }
+                    });
                 } else {
+                    // LINE-LEVEL FALLBACK SWEEP
+                    const lineProgress = Math.min(1, Math.max(0, (t - line.time) / lineDuration));
+
+                    ctx.save();
                     ctx.beginPath();
-                    ctx.rect(-maxTextWidth / 2, -dh, maxTextWidth * lineProgress, dh * 2);
+                    ctx.rect(-maxTextWidth / 2, -totalHeight, maxTextWidth * lineProgress, totalHeight * 2);
                     ctx.clip();
 
-                    const gradient = createLinearGradient(ctx, -maxTextWidth / 2, topY - lineHeight, maxTextWidth / 2, topY + totalHeight + lineHeight, concept);
-                    ctx.fillStyle = gradient;
-
-                    wrapped.lines.forEach((wl, idx) => {
+                    layout.lines.forEach((wl, idx) => {
                         const ly = topY + (idx * lineHeight);
                         ctx.fillText(wl.text, 0, ly);
                     });
+
+                    // Leading Wipe Glow for line fallback
+                    const glowX = -maxTextWidth / 2 + maxTextWidth * lineProgress;
+                    const glowGrad = ctx.createLinearGradient(glowX - 30, 0, glowX + 30, 0);
+                    glowGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+                    glowGrad.addColorStop(0.5, 'rgba(255, 255, 255, 1)');
+                    glowGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                    ctx.fillStyle = glowGrad;
+                    ctx.globalCompositeOperation = 'screen';
+                    ctx.fillRect(glowX - 30, -totalHeight / 2, 60, totalHeight);
+
+                    ctx.restore();
                 }
                 ctx.restore();
+
+                // --- 3. Render "Next-Line" Indicator ---
+                if (nextLine && nextLine.time - t < 3.0 && nextLine.time - t > 0) {
+                    const waitProg = 1.0 - (nextLine.time - t) / 3.0;
+                    const indicatorY = topY + (layout.lines.length * lineHeight);
+                    ctx.save();
+                    ctx.translate(0, indicatorY + 20);
+                    const dotCount = 3;
+                    for (let d = 0; d < dotCount; d++) {
+                        const dotAlpha = Math.max(0, Math.min(1, Math.sin(t * 5 - d * 0.5) * 0.5 + 0.5)) * (1 - waitProg);
+                        ctx.fillStyle = `rgba(255, 255, 255, ${dotAlpha * 0.6})`;
+                        ctx.beginPath();
+                        ctx.arc((d - 1) * 20, 0, 4, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.restore();
+                }
+
             } else {
+                // Future/Past lines
                 const dist = Math.abs(offset);
-                const opacity = Math.max(0, 0.4 - (dist * 0.15));
+                const opacity = Math.max(0, 0.3 - (dist * 0.15));
                 if (opacity < 0.05) {
                     ctx.restore();
                     continue;
@@ -164,14 +233,14 @@ export class LyricsRenderer {
                 const font = `700 ${fontSize}px "Inter", sans-serif`;
                 ctx.font = font;
 
+                const layout = this.getLayout(ctx as CanvasRenderingContext2D, line, maxTextWidth * 0.8, font);
                 const smallLH = fontSize * 1.4;
-                const wrapped = this.getWrappedText(ctx as CanvasRenderingContext2D, line.text, maxTextWidth * 0.9, font);
-                const totalHeight = wrapped.lines.length * smallLH;
+                const totalHeight = layout.lines.length * smallLH;
                 const topY = -(totalHeight / 2) + (smallLH / 2);
 
                 ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`;
 
-                wrapped.lines.forEach((l, idx) => {
+                layout.lines.forEach((l, idx) => {
                     const ly = topY + (idx * smallLH);
                     ctx.fillText(l.text, 0, ly);
                 });
@@ -180,26 +249,62 @@ export class LyricsRenderer {
         }
     }
 
-    private getWrappedText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, font: string): CachedTextLayout {
-        const key = `${text}-${maxWidth}-${font}`;
+    private getLayout(ctx: CanvasRenderingContext2D, line: LyricLine, maxWidth: number, font: string): CachedTextLayout {
+        const key = `${line.text}-${maxWidth}-${font}`;
         if (this.textCache.has(key)) return this.textCache.get(key)!;
 
-        const words = text.split(' ');
-        const lines: WrappedLine[] = [];
-        let currentLine = words[0];
+        ctx.font = font;
+        const words = line.text.split(/\s+/);
+        const lrcWords = line.words || [];
 
-        for (let i = 1; i < words.length; i++) {
-            const word = words[i];
-            const testLine = currentLine + " " + word;
-            const metrics = ctx.measureText(testLine);
-            if (metrics.width < maxWidth) {
-                currentLine = testLine;
-            } else {
-                lines.push({ text: currentLine, width: ctx.measureText(currentLine).width });
-                currentLine = word;
+        const lines: WrappedLine[] = [];
+        let currentLineWords: string[] = [];
+        let currentLineWidth = 0;
+        let wordCounter = 0;
+
+        const spaceWidth = ctx.measureText(' ').width;
+
+        const commitLine = () => {
+            if (currentLineWords.length === 0) return;
+
+            const lineText = currentLineWords.join(' ');
+            const lineLayout: WordLayout[] = [];
+            let xOffset = 0;
+
+            currentLineWords.forEach((word) => {
+                const metrics = ctx.measureText(word);
+                const lrcWord = lrcWords[wordCounter];
+
+                lineLayout.push({
+                    text: word,
+                    width: metrics.width,
+                    x: xOffset,
+                    startTime: lrcWord ? lrcWord.time : line.time
+                });
+
+                xOffset += metrics.width + spaceWidth;
+                wordCounter++;
+            });
+
+            lines.push({
+                text: lineText,
+                width: ctx.measureText(lineText).width,
+                words: lineLayout
+            });
+
+            currentLineWords = [];
+            currentLineWidth = 0;
+        };
+
+        words.forEach((word) => {
+            const wordWidth = ctx.measureText(word).width;
+            if (currentLineWidth + wordWidth > maxWidth && currentLineWords.length > 0) {
+                commitLine();
             }
-        }
-        lines.push({ text: currentLine, width: ctx.measureText(currentLine).width });
+            currentLineWords.push(word);
+            currentLineWidth += wordWidth + spaceWidth;
+        });
+        commitLine();
 
         const result = { width: maxWidth, lines, font };
         if (this.textCache.size > 100) this.textCache.clear();

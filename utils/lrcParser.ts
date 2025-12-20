@@ -17,7 +17,8 @@ export const parseLrc = (lrcString: string): LyricLine[] => {
     return minutes * 60 + seconds + milliseconds / 1000;
   };
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const trimmedLine = line.trim();
     const lineMatch = lineTimeRegex.exec(trimmedLine);
 
@@ -25,39 +26,16 @@ export const parseLrc = (lrcString: string): LyricLine[] => {
       const lineTime = parseTime(lineMatch);
       let rawText = trimmedLine.replace(lineTimeRegex, '').trim();
 
-      const words: LyricWord[] = [];
-      let lastIndex = 0;
-      let match;
-
-      // Reset regex for global search
-      wordTimeRegex.lastIndex = 0;
-
-      while ((match = wordTimeRegex.exec(rawText)) !== null) {
-        const wordText = rawText.substring(lastIndex, match.index).trim();
-        if (wordText) {
-          // The timestamp is for the NEXT word, so this word started at either 
-          // lineTime (if first word) or the previous tag's time.
-          const startTime = words.length === 0 ? lineTime : words[words.length - 1].time;
-          words.push({ text: wordText, time: startTime });
-        }
-        lastIndex = match.index + match[0].length;
-      }
-
-      // Handle the last word after the last tag
-      const remainingText = rawText.substring(lastIndex).trim();
-      if (remainingText) {
-        const startTime = words.length === 0 ? lineTime : parseTime(match || lineMatch); // Fallback logic
-        // If we had tags, the last tag's time is the start of the final word.
-        // But wordTimeRegex.exec is null now, so we need to use the last match we found.
-      }
-
       // Refinement for better word-level timing parsing
-      const cleanText = rawText.replace(wordTimeRegex, ' ').replace(/\s+/g, ' ').trim();
-
-      // Re-parse with simplified approach for word tags
+      // Simplified approach: split by tags and process
       const splitParts = rawText.split(/(<[^>]+>)/);
       const refinedWords: LyricWord[] = [];
       let currentStartTime = lineTime;
+
+      // First pass to extract text content without tags for the main line text
+      const cleanText = rawText.replace(wordTimeRegex, '').replace(/\s+/g, ' ').trim();
+
+      if (!cleanText) continue;
 
       for (const part of splitParts) {
         if (part.startsWith('<') && part.endsWith('>')) {
@@ -70,23 +48,23 @@ export const parseLrc = (lrcString: string): LyricLine[] => {
           if (textPart) {
             // Split by space if there are multiple words between tags
             const subWords = textPart.split(/\s+/);
-            subWords.forEach((sw, idx) => {
-              refinedWords.push({
-                text: sw,
-                time: idx === 0 ? currentStartTime : currentStartTime // Simple approximation for sub-words
-              });
+            subWords.forEach((sw) => {
+              if (sw.trim()) {
+                refinedWords.push({
+                  text: sw.trim(),
+                  time: currentStartTime
+                });
+              }
             });
           }
         }
       }
 
-      if (cleanText) {
-        result.push({
-          time: lineTime,
-          text: cleanText,
-          words: refinedWords.length > 0 ? refinedWords : undefined
-        });
-      }
+      result.push({
+        time: lineTime,
+        text: cleanText,
+        words: refinedWords.length > 0 ? refinedWords : undefined
+      });
     }
   }
 
