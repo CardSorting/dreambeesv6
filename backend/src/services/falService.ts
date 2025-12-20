@@ -84,25 +84,32 @@ export class FalService {
             throw new AppError("Backend configuration error: FAL_KEY missing", 500, "CONFIG_ERROR");
         }
 
-        const cacheKey = this.generateDeterministicKey(STORAGE_PATHS.CACHE, `${prompt}:${aspectRatio}`, 'png');
+        const imageSize = this.getDimensions(aspectRatio);
+        const isEdit = imageUrls && imageUrls.length > 0;
+        const modelId = isEdit ? "fal-ai/gpt-image-1.5/edit" : "fal-ai/gpt-image-1.5";
+
+        // Include model and params in cache key for integrity
+        const cacheInput = `${modelId}:${prompt}:${aspectRatio}:${imageUrls?.sort().join(',') || ''}`;
+        const cacheKey = this.generateDeterministicKey(STORAGE_PATHS.CACHE, cacheInput, 'png');
 
         try {
             const cachedUrl = await this.checkFileExists(cacheKey);
             if (cachedUrl) {
-                logger.info("Cache hit for image (Fal)", { requestId, data: { cacheKey } });
+                logger.info("Cache hit for image (Fal)", { requestId, data: { cacheKey, modelId } });
                 return cachedUrl;
             }
         } catch (e) {
             logger.warn("Cache check failed", { error: e });
         }
 
-        const imageSize = this.getDimensions(aspectRatio);
-
         try {
-            logger.info("Submitting Fal AI request (GPT-Image 1.5)", { requestId, data: { prompt, imageSize, hasImages: !!imageUrls?.length } });
+            const startTime = performance.now();
+            let queueStartTime = startTime;
 
-            const isEdit = imageUrls && imageUrls.length > 0;
-            const modelId = isEdit ? "fal-ai/gpt-image-1.5/edit" : "fal-ai/gpt-image-1.5";
+            logger.info("Submitting Fal AI request (GPT-Image 1.5)", {
+                requestId,
+                data: { prompt, imageSize, modelId, hasImages: !!imageUrls?.length }
+            });
 
             const input: any = {
                 prompt: prompt,
@@ -120,15 +127,45 @@ export class FalService {
 
             const result = await fal.subscribe(modelId, {
                 input,
-                logs: true
+                logs: true,
+                // Add object lifecycle header as per documentation to limit Fal side storage
+                // headers: {
+                //     'X-Fal-Object-Lifecycle-Preference': JSON.stringify({ expiration_duration_seconds: 3600 })
+                // },
+                onQueueUpdate: (update) => {
+                    if (update.status === "IN_PROGRESS") {
+                        const queueDuration = performance.now() - queueStartTime;
+                        logger.debug("Fal generation in progress", {
+                            requestId,
+                            data: {
+                                logs: update.logs,
+                                queueWaitMs: Math.round(queueDuration)
+                            }
+                        });
+                    } else if (update.status === "IN_QUEUE") {
+                        logger.info("Fal generation queued", { requestId, data: { position: update.queue_position } });
+                    }
+                }
             });
 
-            const data = result.data as unknown as FalImageResponse;
+            const totalDuration = performance.now() - startTime;
+            const data = result.data as any;
 
             if (data.images && data.images.length > 0) {
                 const image = data.images[0];
                 const dataUrl = image.url;
                 const contentType = image.content_type || 'image/png';
+
+                logger.info("Fal AI generation complete", {
+                    requestId,
+                    data: {
+                        totalDurationMs: Math.round(totalDuration),
+                        falRequestId: result.requestId,
+                        width: image.width,
+                        height: image.height,
+                        // metrics: data.metrics // Some models include inference metrics in data
+                    }
+                });
 
                 let buffer: Buffer;
                 if (dataUrl.startsWith('data:image/')) {
