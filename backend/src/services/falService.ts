@@ -160,13 +160,9 @@ export class FalService {
                 };
             }
 
-            const result = await fal.subscribe(modelId, {
+            const falPromise = fal.subscribe(modelId, {
                 input,
                 logs: true,
-                // Add object lifecycle header as per documentation to limit Fal side storage
-                // headers: {
-                //     'X-Fal-Object-Lifecycle-Preference': JSON.stringify({ expiration_duration_seconds: 3600 })
-                // },
                 onQueueUpdate: (update) => {
                     if (update.status === "IN_PROGRESS") {
                         const queueDuration = performance.now() - queueStartTime;
@@ -182,6 +178,13 @@ export class FalService {
                     }
                 }
             });
+
+            // Add timeout to prevent hanging requests
+            const timeoutPromise = new Promise((_, reject) =>
+                setTimeout(() => reject(new Error("Fal AI generation timed out after 60s")), 60000)
+            );
+
+            const result = await Promise.race([falPromise, timeoutPromise]) as any;
 
             const totalDuration = performance.now() - startTime;
             const data = result.data as any;

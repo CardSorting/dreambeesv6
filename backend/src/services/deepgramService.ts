@@ -1,0 +1,125 @@
+import { createClient } from "@deepgram/sdk";
+import { AppError } from "../utils/AppError.js";
+import { logger } from "../lib/logger.js";
+
+interface DeepgramWord {
+    word: string;
+    start: number;
+    end: number;
+    confidence: number;
+    punctuated_word?: string;
+}
+
+interface DeepgramAlternative {
+    transcript: string;
+    confidence: number;
+    words: DeepgramWord[];
+}
+
+export class DeepgramService {
+    private deepgram: any;
+
+    constructor() {
+        const apiKey = process.env.DEEPGRAM_API_KEY;
+        if (!apiKey) {
+            logger.warn("DEEPGRAM_API_KEY not found. Deepgram features will fail.");
+        }
+        this.deepgram = createClient(apiKey || "");
+    }
+
+    async generateLrc(audioBase64: string, mimeType: string): Promise<string> {
+        try {
+            // Convert base64 to buffer
+            const buffer = Buffer.from(audioBase64, "base64");
+
+            const { result, error } = await this.deepgram.listen.prerecorded.transcribeFile(
+                buffer,
+                {
+                    mimetype: mimeType,
+                    model: "nova-2",
+                    smart_format: true,
+                    utterances: true,
+                    punctuate: true,
+                }
+            );
+
+            if (error) {
+                logger.error("Deepgram API error", { error });
+                throw new Error(`Deepgram API error: ${error.message}`);
+            }
+
+            if (!result?.results?.channels?.[0]?.alternatives?.[0]) {
+                throw new Error("No transcription results from Deepgram");
+            }
+
+            const alternative = result.results.channels[0].alternatives[0] as DeepgramAlternative;
+            return this.formatToLrc(alternative.words);
+
+        } catch (error: any) {
+            logger.error("Deepgram LRC generation failed", { error });
+            throw AppError.internal("Failed to generate lyrics via Deepgram");
+        }
+    }
+
+    private formatToLrc(words: DeepgramWord[]): string {
+        if (!words || words.length === 0) return "";
+
+        const lines: string[] = [];
+        let currentLineWords: DeepgramWord[] = [];
+        let lastEndTime = 0;
+
+        // Configuration for grouping words into lines
+        const GAP_THRESHOLD = 0.5; // Seconds of silence to trigger new line
+        const MAX_CHARS_PER_LINE = 50;
+
+        for (const word of words) {
+            const timeSinceLast = word.start - lastEndTime;
+            const currentLineLength = currentLineWords.reduce((sum, w) => sum + (w.punctuated_word || w.word).length + 1, 0);
+
+            // Check if we should start a new line
+            const shouldBreak =
+                (currentLineWords.length > 0 && timeSinceLast > GAP_THRESHOLD) ||
+                (currentLineLength > MAX_CHARS_PER_LINE && [".", "?", "!"].some(p => currentLineWords[currentLineWords.length - 1].punctuated_word?.endsWith(p)));
+
+            if (shouldBreak) {
+                lines.push(this.formatOneLine(currentLineWords));
+                currentLineWords = [];
+            }
+
+            currentLineWords.push(word);
+            lastEndTime = word.end;
+        }
+
+        // Flush remaining
+        if (currentLineWords.length > 0) {
+            lines.push(this.formatOneLine(currentLineWords));
+        }
+
+        return lines.join("\n");
+    }
+
+    private formatOneLine(words: DeepgramWord[]): string {
+        if (words.length === 0) return "";
+
+        // Line timestamp matches the first word's start
+        const lineStart = this.formatTimestamp(words[0].start);
+
+        // Build the line content with <mm:ss.xx> tags before each word
+        const lineContent = words.map(w => {
+            const wordStart = this.formatTimestamp(w.start);
+            const text = w.punctuated_word || w.word;
+            return `<${wordStart}> ${text}`;
+        }).join(" ");
+
+        return `[${lineStart}] ${lineContent}`;
+    }
+
+    private formatTimestamp(seconds: number): string {
+        const mm = Math.floor(seconds / 60).toString().padStart(2, "0");
+        const ss = Math.floor(seconds % 60).toString().padStart(2, "0");
+        const xx = Math.floor((seconds % 1) * 100).toString().padStart(2, "0"); // Hundredths
+        return `${mm}:${ss}.${xx}`;
+    }
+}
+
+export const deepgramService = new DeepgramService();

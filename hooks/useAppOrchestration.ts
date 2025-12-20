@@ -130,8 +130,9 @@ export const useAppOrchestration = () => {
 
     // Image Generation Queue
     useEffect(() => {
-        const isGenerating = scenes.some(s => s.status === 'generating');
-        if (!isGenerating && scenes.length > 0) {
+        // Allow topping up the queue even if some are already generating
+        // processSceneQueue internally checks the concurrency limit
+        if (scenes.length > 0) {
             processSceneQueue(scenes);
         }
     }, [scenes, processSceneQueue]);

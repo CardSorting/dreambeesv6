@@ -1,6 +1,7 @@
 import { OpenRouter } from "@openrouter/sdk";
 import { STYLE_CINEMATOGRAPHY } from '../config/styles.js';
 import { falService } from './falService.js';
+import { deepgramService } from './deepgramService.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../lib/logger.js';
 import { InMemoryQueue } from '../lib/QueueService.js';
@@ -74,87 +75,11 @@ class AiService {
         const audioFormat = mimeType?.split('/')[1] === 'mpeg' ? 'mp3' : (mimeType?.split('/')[1] || 'mp3');
 
         try {
-            const stream = await this.openrouter.chat.send({
-                model: "google/gemini-2.5-flash",
-                messages: [
-                    {
-                        role: "system",
-                        content: "You are an expert Audio-to-LRC Transcription Engineer specializing in millisecond-perfect karaoke synchronization. Your ONLY output is the valid LRC file content."
-                    },
-                    {
-                        role: "user",
-                        content: [
-                            {
-                                type: "text",
-                                text: `
-                                TASK: Generate a broadcast-quality, high-precision Enhanced LRC file for the provided audio.
-                                
-                                CONTEXT:
-                                ${songDuration ? `AUDIO DURATION: ${songDuration} seconds.` : ''}
-                                
-                                CRITICAL TIMING RULES:
-                                1. ABSOLUTE PRECISION: Timestamps must match the EXACT start of the syllable.
-                                2. WORD-LEVEL TAGS: <mm:ss.xx> tags must be placed IMMEDIATELY before the word starts.
-                                3. PHRASING: Group words naturally.
-                                
-                                FORMAT:
-                                [mm:ss.xx] <mm:ss.xx> Word1 <mm:ss.xx> Word2 <mm:ss.xx> Word3
-                                
-                                EXAMPLE:
-                                [00:12.45] <00:12.45> Hello <00:12.80> world <00:13.10> from <00:13.30> Gemini
-                                
-                                OUTPUT: Return ONLY the raw LRC content. No markdown, no commentary.
-                                `
-                            },
-                            {
-                                type: "input_audio",
-                                inputAudio: {
-                                    data: cleanBase64,
-                                    format: audioFormat as any
-                                }
-                            }
-                        ]
-                    }
-                ],
-                temperature: 0,
-                stream: true
-            });
-
-            let fullContent = "";
-            for await (const chunk of stream) {
-                const content = chunk.choices[0]?.delta?.content;
-                if (content) fullContent += content;
-            }
-
-            // 1. Extract valid LRC lines
-            const lrcLineRegex = /^\[\d{2,}:\d{2}\.\d{2}\].*$/;
-            let lines = fullContent
-                .split('\n')
-                .map(line => line.trim())
-                .filter(line => lrcLineRegex.test(line));
-
-            // 2. Intelligent Sorting & Sanitization
-            // Sort by the primary timestamp [mm:ss.xx]
-            lines.sort((a, b) => {
-                const parseTime = (s: string) => {
-                    const m = s.match(/\[(\d{2,}):(\d{2})\.(\d{2})\]/);
-                    if (!m) return 0;
-                    return parseInt(m[1]) * 60 + parseInt(m[2]) + parseInt(m[3]) / 100;
-                };
-                return parseTime(a) - parseTime(b);
-            });
-
-            // 3. Smart Deduplication
-            // Only remove lines if they have EXACTLY the same timestamp AND content
-            // (Preserves simultaneous backing vocals if they have different text)
-            const uniqueLines = lines.filter((line, index, self) =>
-                index === self.findIndex(l => l === line)
-            );
-
-            return uniqueLines.join('\n');
+            // Use Deepgram for high-precision, word-level timestamps
+            return await deepgramService.generateLrc(cleanBase64, mimeType);
 
         } catch (error: any) {
-            logger.error("OpenRouter LRC generation failed", { error });
+            logger.error("Deepgram LRC generation failed", { error });
             throw AppError.internal("Failed to generate lyrics transcript");
         }
     }

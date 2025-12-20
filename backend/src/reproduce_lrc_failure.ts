@@ -34,16 +34,19 @@ const rootEnvPath = path.resolve(__dirname, '../../.env');
 async function run() {
     try {
         console.log('Importing aiService...');
-        // We need to import from the compiled JS if running with node, or TS if running with ts-node
-        // Given we are in scripts/ and likely running with ts-node, we assume src/services/aiService.ts
         const { aiService } = await import('../src/services/aiService.js');
 
-        const audioUrl = 'https://firebasestorage.googleapis.com/v0/b/dreambees-c22de.firebasestorage.app/o/audio%2FmDc5YMu6a2W2BsYGLXkU3O5tUsE2%2F685d30f4-8dda-4011-b030-eb78235ef5fc.mpeg?alt=media&token=40b42c66-bb35-40a5-b391-fe19230c4495';
-        const mimeType = 'audio/mpeg';
+        // Use a known public audio file if the firestore token is expired
+        // For testing, let's try to assume the previous URL works or ask the user.
+        // But better yet, let's try a stable public song URL for testing purposes if possible.
+        // Use NASA sample which definitely has speech
+        const audioUrl = 'https://static.deepgram.com/examples/nasa-spacewalk-interview.wav';
+        const mimeType = 'audio/wav';
 
         console.log(`Starting LRC generation for: ${audioUrl}`);
 
         const startTime = Date.now();
+        // Pass duration if known, but optional
         const lrc = await aiService.generateLrc(null, audioUrl, mimeType);
         const duration = Date.now() - startTime;
 
@@ -56,14 +59,7 @@ async function run() {
         console.error('❌ LRC Generation Failed');
         console.error('Error Name:', error.name);
         console.error('Error Message:', error.message);
-        if (error.response) {
-            console.error('Response Status:', error.response.status);
-            console.error('Response Data:', await error.response.text().catch(() => 'No body'));
-        }
-        if (error.cause) {
-            console.error('Cause:', error.cause);
-        }
-        console.error('Full Error:', error);
+        console.log('Ensure DEEPGRAM_API_KEY is set in .env');
     }
 }
 
