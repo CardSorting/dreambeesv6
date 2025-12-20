@@ -1,8 +1,7 @@
 export class SpectrumRenderer {
-    private count = 64;
-    private shadowColor = 'rgba(255, 255, 255, 0.2)';
-    private shadowBlur = 10;
-    private gap = 2;
+    private readonly BARS_COUNT = 64;
+    private readonly GAP = 2;
+    private readonly DECAY = 0.8; // Potential for future smoothing
 
     public render(
         ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
@@ -12,31 +11,32 @@ export class SpectrumRenderer {
     ) {
         if (!audioData) return;
 
-        const data = audioData;
-        const step = Math.floor(data.length / this.count);
-        const bw = dw / this.count;
+        const dataLen = audioData.length;
+        const step = Math.floor(dataLen / this.BARS_COUNT);
+        const barWidth = dw / this.BARS_COUNT;
 
         ctx.save();
-        ctx.fillStyle = `rgba(255, 255, 255, 0.15)`;
-        ctx.shadowColor = this.shadowColor;
-        ctx.shadowBlur = this.shadowBlur;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.shadowColor = 'rgba(255, 255, 255, 0.2)';
+        ctx.shadowBlur = 10;
 
         ctx.beginPath();
-        for (let i = 0; i < this.count; i++) {
-            let v = 0;
+        for (let i = 0; i < this.BARS_COUNT; i++) {
+            let sum = 0;
+            const startIdx = i * step;
             for (let j = 0; j < step; j++) {
-                v += data[i * step + j];
+                sum += audioData[startIdx + j];
             }
-            v /= step;
+            const avg = sum / step;
 
-            const intensity = Math.pow(v / 255, 2.0);
-            const bh = intensity * (dh * 0.25);
+            const intensity = Math.pow(avg / 255, 2.0);
+            const barHeight = intensity * (dh * 0.25);
 
-            if (bh > 2) {
-                const x = i * bw + this.gap / 2;
-                const y = dh - bh;
-                const w = bw - this.gap;
-                ctx.rect(x, y, w, bh);
+            if (barHeight > 2) {
+                const x = i * barWidth + this.GAP / 2;
+                const y = dh - barHeight;
+                const width = barWidth - this.GAP;
+                ctx.rect(x, y, width, barHeight);
             }
         }
         ctx.fill();
