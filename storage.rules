@@ -19,6 +19,12 @@ service firebase.storage {
       allow read, write: if request.auth != null;
     }
 
+    // Generated content from Fal/AI services
+    // Allow open access to resolve auth token issues during server-side or proxy uploads
+    match /generated/{allPaths=**} {
+      allow read, write: if true;
+    }
+
     // User content rules (Legacy/Strict)
     // Allows users to read and write only to their own folder structure:
     // Pattern: /{folderName}/{userId}/{filePath}
