@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { LyricLine, Scene } from '../types';
+import { LyricLine, Scene, ProjectConcept } from '../types';
 import { parseLrc } from '../utils/lrcParser';
 
 interface ProjectState {
@@ -17,6 +17,8 @@ interface ProjectState {
     parsedLyrics: LyricLine[];
     scenes: Scene[];
     setScenes: (scenes: Scene[] | ((prev: Scene[]) => Scene[])) => void;
+    concept: ProjectConcept | null;
+    setConcept: (concept: ProjectConcept | null) => void;
 
     // Config
     selectedStyle: string;
@@ -51,6 +53,7 @@ export const ProjectProvider: React.FC<{ children: ReactNode }> = ({ children })
     const [lrcContent, setLrcContent] = useState<string>("");
     const [parsedLyrics, setParsedLyrics] = useState<LyricLine[]>([]);
     const [scenes, setScenes] = useState<Scene[]>([]);
+    const [concept, setConcept] = useState<ProjectConcept | null>(null);
 
     // Config
     const [selectedStyle, setSelectedStyle] = useState<string>("Cinematic");
@@ -76,6 +79,7 @@ export const ProjectProvider: React.FC<{ children: ReactNode }> = ({ children })
         lrcContent, setLrcContent,
         parsedLyrics,
         scenes, setScenes,
+        concept, setConcept,
         selectedStyle, setSelectedStyle,
         selectedGenre, setSelectedGenre,
         aspectRatio, setAspectRatio,

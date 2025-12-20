@@ -12,6 +12,7 @@ let dpr = 1;
 let currentTime = 0;
 let lyrics: any[] = [];
 let scenes: any[] = [];
+let concept: any = null;
 let watermarkText = "";
 let audioData: Uint8Array | null = null;
 
@@ -63,6 +64,7 @@ const loop = (timestamp: number) => {
         currentTime,
         lyrics,
         scenes,
+        concept,
         watermarkText,
         bassScale,
         deltaTime,
@@ -70,7 +72,7 @@ const loop = (timestamp: number) => {
         dpr
     };
 
-    engine.render(ctx, state, getImage);
+    engine.render(ctx as any, state, getImage);
 
     requestAnimationFrame(loop);
 };
@@ -142,6 +144,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage<WorkerMessageType>>) => {
                 const p = payload as any;
                 lyrics = p.lyrics;
                 scenes = p.scenes;
+                concept = p.concept;
                 watermarkText = p.watermarkText;
                 currentTime = p.currentTime;
             }

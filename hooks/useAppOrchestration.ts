@@ -19,9 +19,10 @@ export const useAppOrchestration = () => {
         setIsPlaying,
         setCurrentStep,
         volume,
-        setAudioFile,
-        setAudioSrc,
-        hasApiKey, setHasApiKey
+        audioFile, setAudioFile,
+        audioSrc, setAudioSrc,
+        hasApiKey, setHasApiKey,
+        concept, setConcept
     } = useProject();
 
     // Local Refs / State for imperative audio APIs
@@ -57,6 +58,7 @@ export const useAppOrchestration = () => {
     } = useMediaProcessing({
         setLrcContent,
         setScenes,
+        setConcept,
         setCurrentStep,
 
         selectedStyle,

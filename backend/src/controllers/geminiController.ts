@@ -40,8 +40,8 @@ export const generateStoryboard = async (req: RequestWithId, res: Response) => {
         const { audioBase64, audioUrl, mimeType, style, genre, aspectRatio } = req.body;
         logger.info('Generating storyboard', { requestId, data: { style, genre, aspectRatio } });
 
-        const scenes = await aiService.generateStoryboard(audioBase64, audioUrl, mimeType, style, genre, aspectRatio);
-        sendSuccess(res, { scenes });
+        const { scenes, lrc } = await aiService.generateStoryboard(audioBase64, audioUrl, mimeType, style, genre, aspectRatio) as any;
+        sendSuccess(res, { scenes, lrc });
     } catch (error: any) {
         logger.error("Storyboard generation error", { requestId, error });
         sendError(res, error.errorCode || 'STORYBOARD_GEN_FAILED', error.message);

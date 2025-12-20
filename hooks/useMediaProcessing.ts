@@ -17,6 +17,7 @@ const fileToBase64 = (file: File): Promise<string> => {
 interface UseMediaProcessingProps {
     setLrcContent: (content: string) => void;
     setScenes: (scenes: Scene[] | ((prev: Scene[]) => Scene[])) => void;
+    setConcept: (concept: any) => void;
     setCurrentStep: (step: any) => void;
     selectedStyle: string;
     selectedGenre: string;
@@ -26,6 +27,7 @@ interface UseMediaProcessingProps {
 export const useMediaProcessing = ({
     setLrcContent,
     setScenes,
+    setConcept,
     setCurrentStep,
     selectedStyle,
     selectedGenre,
@@ -92,7 +94,18 @@ export const useMediaProcessing = ({
             }
 
             if (storyboardResult.status === 'fulfilled') {
-                const rawScenes = storyboardResult.value;
+                const { scenes: rawScenes, lrc, concept } = storyboardResult.value as any;
+
+                // If storyboard gave us LRC, use it as primary/fallback
+                if (lrc && lrc.trim().length > 0) {
+                    setLrcContent(lrc);
+                    setProcessingStatus(prev => ({ ...prev, lyrics: 'success' }));
+                }
+
+                if (concept) {
+                    setConcept(concept);
+                }
+
                 const safeScenes = Array.isArray(rawScenes) && rawScenes.length > 0 ? rawScenes : [{
                     time: 0, description: "Start", prompt: `Abstract ${selectedStyle} music visualization, 8k`
                 }];

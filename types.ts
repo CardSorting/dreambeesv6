@@ -9,13 +9,21 @@ export interface LyricLine {
   text: string;
 }
 
+export interface ProjectConcept {
+  emotionalCore: string;
+  visualMetaphor: string;
+  palette: string[];
+  setting: string;
+}
+
 export interface Scene {
   id: string;
   time: number;
-  description: string; // The musical section (e.g., "Chorus 1")
-  prompt: string;      // The visual prompt
+  description: string;
+  prompt: string;
   imageUrl: string | null;
   status: 'pending' | 'generating' | 'completed' | 'error';
+  concept?: ProjectConcept; // Optional per-scene concept if needed, or global
 }
 
 export interface VideoSettings {

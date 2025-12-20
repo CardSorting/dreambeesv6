@@ -122,9 +122,10 @@ class AiService {
         let lrcContent = "";
         try {
             lrcContent = await deepgramService.transcribeToLrc(data, mimeType || 'audio/mp3');
-        } catch (error) {
+        } catch (error: any) {
             logger.error("Failed to transcribe audio to LRC for storyboard", { error });
-            throw new AppError("Failed to transcribe audio for context.", 500);
+            // Fallback: we still want to try generating storyboard even if Deepgram fails
+            lrcContent = "[00:00.00] (Instrumental or transcription failed)";
         }
 
         // 2. Generate Storyboard with Multimodal Analysis
@@ -135,43 +136,52 @@ class AiService {
 
             const prompt = `
             SYSTEM ROLE:
-            You are a Visionary Auteur and Cinematographer. Your goal is to capture the SOUL and SUBTEXT of this music. You don't just illustrate lyrics; you create VISUAL POETRY and SYMBOLIC NARRATIVES.
+            You are a World-Class Auteur, Cinematographer, and Visual Artist. Your specialty is creating "Living Poetry"—visuals that transcend the source material to reveal the underlying soul and subtext of the music.
+
+            CONTEXT:
+            LYRICS/TIMING (LRC):
+            ${lrcContent}
 
             DIRECTOR'S WORKFLOW:
-            Phase 1: The Emotional Core
-            Identify the deep emotional frequency of this song. Define:
-            - VISUAL METAPHOR: A recurring symbolic image (e.g., "A bird made of glass", "A city drowning in slow-motion ink").
-            - TACTILE STYLE: Focus on organic imperfections—film grain, dust motes, soft light leaks, and high-quality textures (worn wood, damp velvet, human skin).
-            - DEPTH STRATEGY: Every scene must have LAYERED composition (Foreground framing, Midground subject, Atmospheric background).
+            Phase 1: The Visual Language (Vibe Check)
+            Analyze the audio and lyrics for its "Sacred Aesthetic". Define:
+            - THE VISUAL ANCHOR: A single recurring motif or symbol that ties the entire video together (e.g., "Fluorescent rain in a neon desert", "Floating marble statues in a void of liquid gold").
+            - MASTER PALETTE: A curated set of 3 primary colors that create a specific psychological atmosphere.
+            - TEXTURE & GRAIN: Define the physical feel—tactile film grain, anamorphic flares, soft bokeh, or sharp organic textures (rust, silk, skin).
 
-            Phase 2: Soulful Storytelling
-            Create a storyboard using LRC timestamps.
-            DIRECTIVES FOR DEPTH & LIFE:
-            1. SYMBOLISM OVER LITERALISM: If lyrics mention "heartbreak", don't show a broken heart; show "a single wilting flower in a desert of salt".
-            2. HUMANITY & INTIMACY: Focus on micro-moments—a trembling lip, a reflection in a raindrop, hands touching a rough wall. 
-            3. ORGANIC MOVEMENT: Describe "hand-held" jitter, slow-drifting particles, and natural light shifts to make the images feel "lived-in".
+            Phase 2: High-Density Storyboarding (The Visual Beat)
+            Create a storyboard using the provided LRC timestamps.
+            PACING & DENSITY:
+            - RAPID EVOLUTION: Change scenes frequently (every 3-6 seconds) to maintain momentum.
+            - MUSICAL SYNC: Use lyrics as triggers for visual shifts.
+            - VARIETY: Alternate between "Micro-Intimacy" (close-ups) and "Grand Scale" (wide, atmospheric vistas).
+
+            SCENE DIRECTIVES:
+            1. POETIC METAPHOR: Instead of literal interpretations, use visual symbols. If lyrics say "flying high", show "a feather made of burning light drifting through a thunderhead".
+            2. TECHNICAL PHOTOGRAPHY: For every 'prompt', include specific camera directives: [Close-up, Wide, Anamorphic, Shallow Depth of Field, Low-Angle, Volumetric Lighting].
+            3. LIFE & MOTION: Describe environmental reactivity (floating embers, drifting snow, shifting shadows) to ensure the images don't feel static.
 
             Phase 3: Final Output JSON Structure
             {
                "concept": {
-                 "emotionalCore": "string (the subtext found in audio/lyrics)",
-                 "visualMetaphor": "string (the recurring symbol)",
+                 "emotionalCore": "string (the deep subtext and mood)",
+                 "visualMetaphor": "string (the recurring anchor motif)",
                  "palette": ["#hex", "#hex", "#hex"],
-                 "setting": "string (a deep, atmospheric world description)"
+                 "setting": "string (the specific atmospheric world)"
                },
                "scenes": [
                  {
                    "time": number (seconds from [mm:ss.xx]), 
-                   "description": "Cinematic and soulful description. Include foreground/midground/background details.",
-                   "prompt": "EVOCATIVE prompt. Include terms like 'tactile texture', 'organic film grain', 'cinematic depth of field', and '${styleConfig}'. Focus on MOOD and SOUL.",
+                   "description": "Narrative beat. What is happening emotionally?",
+                   "prompt": "HIGH-END CINEMATIC PROMPT. Start with a camera directive (e.g., 'Medium-shot of...'). Include lighting details (e.g., 'rim-lit by dying sun'), texture (e.g., 'hyper-tactile silk'), and the style: ${styleConfig}. Focus on SOUL and DRAMA.",
                    "intensity": number (0.0 - 1.0),
-                   "motion": "string (subtle-drift, breathing-camera, hand-held-jitter, slow-dolly-in, orbital-float, static-depth)"
+                   "motion": "string (drift, breathing, jitter, dolly-in, orbit, static)"
                  }
                ]
             }
 
             CRITICAL DIRECTIVE:
-            Give these visuals BONES and HEART. Avoid digital perfection. Seek the beauty in the imperfect, the symbolic, and the deeply human.
+            Reject the generic. Seek the strange, the beautiful, and the profoundly human. Every prompt must be a masterpiece of visual description. Use timestamps from the LRC content.
             `;
 
             const stream = await this.openrouter.chat.send({
@@ -223,11 +233,15 @@ class AiService {
                 });
             }
 
-            return result; // Return the full object including concept
+            return {
+                scenes: result.scenes || result,
+                concept: result.concept,
+                lrc: lrcContent
+            };
 
         } catch (e: any) {
             logger.error("Failed to generate storyboard via OpenRouter", { error: e.message || e });
-            return [];
+            return { scenes: [], lrc: lrcContent };
         }
     }
 }

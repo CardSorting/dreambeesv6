@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
-import { Scene, LyricLine } from '../../types';
+import { Scene, LyricLine, ProjectConcept } from '../../types';
 // Import worker using Vite's standardized syntax
 import VisualizerWorker from './visualizer.worker?worker';
 
@@ -9,6 +9,7 @@ interface OffscreenParams {
     height: number;
     lyrics: LyricLine[];
     scenes: Scene[];
+    concept?: ProjectConcept | null;
     currentTime: number;
     analyser: AnalyserNode | null;
     watermarkText: string;
@@ -23,6 +24,7 @@ export const useOffscreenVisualizer = ({
     height,
     lyrics,
     scenes,
+    concept,
     currentTime,
     analyser,
     watermarkText,
@@ -83,9 +85,9 @@ export const useOffscreenVisualizer = ({
     useEffect(() => {
         workerRef.current?.postMessage({
             type: 'SYNC',
-            payload: { lyrics, scenes, watermarkText, currentTime }
+            payload: { lyrics, scenes, concept, watermarkText, currentTime }
         });
-    }, [lyrics, scenes, watermarkText, currentTime]);
+    }, [lyrics, scenes, concept, watermarkText, currentTime]);
 
     // Handle Resizing
     useEffect(() => {

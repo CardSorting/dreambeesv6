@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
-import { LyricLine, Scene } from '../types';
+import { LyricLine, Scene, ProjectConcept } from '../types';
 import { useResourceCache } from '../hooks/visualizer/useResourceCache';
 import { useVisualizerRenderer } from '../hooks/visualizer/useVisualizerRenderer';
 import { useOffscreenVisualizer, isOffscreenSupported } from '../hooks/visualizer/useOffscreenVisualizer';
@@ -7,6 +7,7 @@ import { useOffscreenVisualizer, isOffscreenSupported } from '../hooks/visualize
 interface VisualizerCanvasProps {
   lyrics: LyricLine[];
   scenes: Scene[];
+  concept?: ProjectConcept | null;
   currentTime: number;
   width: number;
   height: number;
@@ -23,6 +24,7 @@ export interface VisualizerHandle {
 const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
   lyrics,
   scenes,
+  concept,
   currentTime,
   width,
   height,
@@ -35,6 +37,7 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
   const currentTimeRef = useRef(currentTime);
   const lyricsRef = useRef(lyrics);
   const scenesRef = useRef(scenes);
+  const conceptRef = useRef(concept);
   const analyserRef = useRef(analyser);
 
   // State to track if we should try offscreen (starts true if supported, becomes false if it fails)
@@ -47,6 +50,7 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
     height,
     lyrics,
     scenes,
+    concept,
     currentTime,
     analyser,
     watermarkText,
@@ -68,6 +72,7 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
     currentTimeRef,
     lyricsRef,
     scenesRef,
+    conceptRef,
     analyserRef,
     audioRef,
     watermarkText,

@@ -1,4 +1,4 @@
-import { Scene, LyricLine } from '../../types';
+import { Scene, LyricLine, ProjectConcept } from '../../types';
 
 export interface VisualizerState {
     width: number;
@@ -6,6 +6,7 @@ export interface VisualizerState {
     currentTime: number;
     lyrics: LyricLine[];
     scenes: Scene[];
+    concept?: ProjectConcept | null;
     watermarkText: string;
     bassScale: number;
     deltaTime: number;
@@ -86,7 +87,7 @@ export class VisualizerEngine {
     public render(
         ctx: CanvasRenderingContext2D,
         state: VisualizerState,
-        getImage: (url: string) => HTMLImageElement | undefined
+        getImage: (url: string) => HTMLImageElement | ImageBitmap | null | undefined
     ) {
         const { width: dw, height: dh, bassScale, deltaTime, dpr } = state;
 
@@ -120,7 +121,7 @@ export class VisualizerEngine {
         this.drawWatermark(ctx, state);
     }
 
-    private drawBackground(ctx: CanvasRenderingContext2D, state: VisualizerState, getImage: (url: string) => HTMLImageElement | undefined) {
+    private drawBackground(ctx: CanvasRenderingContext2D, state: VisualizerState, getImage: (url: string) => HTMLImageElement | ImageBitmap | null | undefined) {
         const { width: dw, height: dh, currentTime: t, bassScale, scenes } = state;
         const sceneIndex = scenes.reduce((acc, sc, idx) => t >= sc.time ? idx : acc, 0);
         const cur = scenes[sceneIndex];
@@ -351,12 +352,20 @@ export class VisualizerEngine {
                 ctx.shadowOffsetY = 0;
 
                 const gradient = ctx.createLinearGradient(-maxTextWidth / 2, topY - lineHeight, maxTextWidth / 2, topY + totalHeight + lineHeight);
-                gradient.addColorStop(0.0, '#FFEFBA');
-                gradient.addColorStop(0.2, '#FFFFFF');
-                gradient.addColorStop(0.4, '#FDC830');
-                gradient.addColorStop(0.6, '#F37335');
-                gradient.addColorStop(0.8, '#FDC830');
-                gradient.addColorStop(1.0, '#FFF5C3');
+
+                if (state.concept?.palette && state.concept.palette.length >= 3) {
+                    const palette = state.concept.palette;
+                    gradient.addColorStop(0.0, palette[0]);
+                    gradient.addColorStop(0.5, palette[1]);
+                    gradient.addColorStop(1.0, palette[2]);
+                } else {
+                    gradient.addColorStop(0.0, '#FFEFBA');
+                    gradient.addColorStop(0.2, '#FFFFFF');
+                    gradient.addColorStop(0.4, '#FDC830');
+                    gradient.addColorStop(0.6, '#F37335');
+                    gradient.addColorStop(0.8, '#FDC830');
+                    gradient.addColorStop(1.0, '#FFF5C3');
+                }
 
                 ctx.fillStyle = gradient;
 

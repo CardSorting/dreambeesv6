@@ -18,6 +18,7 @@ const StudioView: React.FC<StudioViewProps> = ({
 }) => {
     const {
         scenes,
+        concept,
         currentTime, duration, isPlaying, volume,
         lrcContent, parsedLyrics, aspectRatio, audioFile,
         setAspectRatio, setCurrentStep, setCurrentTime, setVolume, setLrcContent
@@ -135,6 +136,7 @@ const StudioView: React.FC<StudioViewProps> = ({
                             ref={visualizerRef}
                             lyrics={parsedLyrics}
                             scenes={scenes}
+                            concept={concept}
                             currentTime={currentTime}
                             width={canvasWidth}
                             height={canvasHeight}

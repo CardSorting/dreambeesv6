@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react';
-import { LyricLine, Scene } from '../../types';
+import { LyricLine, Scene, ProjectConcept } from '../../types';
 import { setupHighDPI } from "../../utils/visualizer/canvas";
 import { visualizerService } from '../../services/visualizer/VisualizerService';
 import { VisualizerState } from '../../utils/visualizer/engine';
@@ -11,6 +11,7 @@ interface RendererParams {
     currentTimeRef: React.MutableRefObject<number>;
     lyricsRef: React.MutableRefObject<LyricLine[]>;
     scenesRef: React.MutableRefObject<Scene[]>;
+    conceptRef: React.MutableRefObject<ProjectConcept | null | undefined>;
     analyserRef: React.MutableRefObject<AnalyserNode | null>;
     audioRef?: React.RefObject<HTMLAudioElement>;
     watermarkText: string;
@@ -25,6 +26,7 @@ export const useVisualizerRenderer = ({
     currentTimeRef,
     lyricsRef,
     scenesRef,
+    conceptRef,
     analyserRef,
     audioRef,
     watermarkText,
@@ -72,6 +74,7 @@ export const useVisualizerRenderer = ({
                 currentTime: t,
                 lyrics: lyricsRef.current,
                 scenes: scenesRef.current,
+                concept: conceptRef.current,
                 watermarkText,
                 bassScale,
                 deltaTime,
