@@ -21,6 +21,16 @@ const STORAGE_PATHS = {
     CACHE: 'generated/cache'
 };
 
+interface FalImageResponse {
+    images: Array<{
+        url: string;
+        width: number;
+        height: number;
+        content_type: string;
+    }>;
+    prompt: string;
+}
+
 export class FalService {
     constructor() {
         if (!process.env.FAL_KEY) {
@@ -84,7 +94,7 @@ export class FalService {
         try {
             logger.info("Submitting Fal AI request", { requestId, data: { prompt, imageSize } });
 
-            const result: any = await fal.subscribe("fal-ai/z-image/turbo", {
+            const result = await fal.subscribe("fal-ai/z-image/turbo", {
                 input: {
                     prompt: prompt,
                     image_size: imageSize,
@@ -94,11 +104,12 @@ export class FalService {
                     sync_mode: true
                 },
                 logs: true
-            });
+            }) as unknown as FalImageResponse;
 
             if (result.images && result.images.length > 0) {
                 const image = result.images[0];
                 const dataUrl = image.url;
+                const contentType = image.content_type || 'image/png';
 
                 let buffer: Buffer;
                 if (dataUrl.startsWith('data:image/')) {
@@ -111,12 +122,13 @@ export class FalService {
 
                 // Cache in Firebase
                 try {
-                    return await this.uploadToFirebase(buffer, cacheKey, 'image/png');
+                    return await this.uploadToFirebase(buffer, cacheKey, contentType);
                 } catch (e) {
                     logger.error("Failed to upload to Firebase", { error: e });
                     return dataUrl; // Fallback to original URL
                 }
             } else {
+                logger.error("Fal AI response missing images", { data: { result } });
                 throw new Error("No images returned from Fal AI");
             }
 
