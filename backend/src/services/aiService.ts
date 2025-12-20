@@ -75,32 +75,39 @@ class AiService {
 
         try {
             const stream = await this.openrouter.chat.send({
-                model: "google/gemini-3-flash-preview",
+                model: "google/gemini-3-pro-preview",
                 messages: [
+                    {
+                        role: "system",
+                        content: "You are an expert Audio-to-LRC Transcription Engineer specializing in millisecond-perfect karaoke synchronization."
+                    },
                     {
                         role: "user",
                         content: [
                             {
                                 type: "text",
                                 text: `
-                                TASK: Generate a professional, high-precision LRC (Lyric) file for the provided audio.
+                                TASK: Generate a broadcast-quality, high-precision Enhanced LRC file for the provided audio.
                                 
                                 CONTEXT:
-                                ${songDuration ? `TOTAL SONG DURATION: ${songDuration} seconds.` : ''}
+                                ${songDuration ? `AUDIO DURATION: ${songDuration} seconds.` : ''}
                                 
-                                DIRECTIVES:
-                                1. FORMAT: Strictly use standard LRC format: [mm:ss.xx] Lyric text.
-                                2. ENHANCED LRC: Whenever possible, provide word-level timestamps using the <mm:ss.xx> tag before each word. This is CRITICAL for high-quality karaoke animations.
-                                   Example: [00:10.00] <00:10.00> This <00:10.50> is <00:10.80> a <00:11.00> test
-                                3. PRECISION: Use sub-second precision (.xx) for all timestamps. TIMING IS CRITICAL.
-                                4. INSTRUMENTAL BREAKS: If there is a vocal gap longer than 5 seconds, you MUST insert a line: [mm:ss.xx] [Instrumental].
-                                5. STRUCTURE: 
-                                   - Break lines based on natural phrasing and musical breath. 
-                                   - Maximum 7-10 words per line for optimal display readability.
-                                6. COMPLETENESS: Capture all audible lyrics, including backing vocals in parentheses: (backings).
-                                7. ENDING: The final timestamp should closely match the end of the last vocal line.
+                                ARCHITECTURAL RULES:
+                                1. FORMAT: Every line must strictly follow: [mm:ss.xx] Lyric text.
+                                2. ENHANCED WORD-LEVEL TIMING: Use <mm:ss.xx> tags BEFORE EVERY INDIVIDUAL WORD (including the first word of the line).
+                                   Syntax: [mm:ss.xx] <mm:ss.xx> Word1 <mm:ss.xx> Word2 <mm:ss.xx> Word3
+                                   Example: [00:12.45] <00:12.45> Hello <00:12.80> world <00:13.10> from <00:13.30> Gemini
+                                3. SYLLABIC PRECISION: Place the tag at the exact moment the first phoneme of the word is audible. If a word is held (melisma), ensure the timing reflects the start of the word.
+                                4. PHRASING:
+                                   - Break lines based on musical breath and phrasing.
+                                   - Keep lines concise (max 8 words).
+                                   - Avoid splitting a single sentence across many lines unless there is a significant pause.
+                                5. NON-VOCAL CONTENT:
+                                   - For instrumental breaks > 4 seconds, insert: [mm:ss.xx] [Instrumental Break]
+                                   - For background vocals, use parentheses: (Yeah, baby)
+                                6. TOTAL ACCURACY: Catch every "mhm", "yeah", and backing ad-lib. Use correct capitalization and punctuation for readability.
                                 
-                                OUTPUT: Return ONLY the raw LRC content lines. No prose, no markdown code blocks, no preamble.
+                                OUTPUT: Return ONLY the raw LRC content. No markdown, no commentary.
                                 `
                             },
                             {
@@ -113,6 +120,7 @@ class AiService {
                         ]
                     }
                 ],
+                temperature: 0,
                 stream: true
             });
 
@@ -122,30 +130,30 @@ class AiService {
                 if (content) fullContent += content;
             }
 
-            // --- Post-Processing & Optimization ---
-            // 1. Filter lines to only those matching the LRC pattern [mm:ss.xx]
+            // 1. Extract valid LRC lines
             const lrcLineRegex = /^\[\d{2,}:\d{2}\.\d{2}\].*$/;
             let lines = fullContent
                 .split('\n')
                 .map(line => line.trim())
                 .filter(line => lrcLineRegex.test(line));
 
-            // 2. Chronological Sorting (Safety against LLM jitter)
+            // 2. Intelligent Sorting & Sanitization
+            // Sort by the primary timestamp [mm:ss.xx]
             lines.sort((a, b) => {
-                const timeA = a.match(/\[(\d{2,}):(\d{2})\.(\d{2})\]/);
-                const timeB = b.match(/\[(\d{2,}):(\d{2})\.(\d{2})\]/);
-                if (!timeA || !timeB) return 0;
-
-                const secondsA = parseInt(timeA[1]) * 60 + parseInt(timeA[2]) + parseInt(timeA[3]) / 100;
-                const secondsB = parseInt(timeB[1]) * 60 + parseInt(timeB[2]) + parseInt(timeB[3]) / 100;
-                return secondsA - secondsB;
+                const parseTime = (s: string) => {
+                    const m = s.match(/\[(\d{2,}):(\d{2})\.(\d{2})\]/);
+                    if (!m) return 0;
+                    return parseInt(m[1]) * 60 + parseInt(m[2]) + parseInt(m[3]) / 100;
+                };
+                return parseTime(a) - parseTime(b);
             });
 
-            // 3. Deduplication (Ensures no identical timestamps)
-            const uniqueLines = lines.filter((line, index, self) => {
-                const timestamp = line.substring(0, 10);
-                return index === self.findIndex(l => l.substring(0, 10) === timestamp);
-            });
+            // 3. Smart Deduplication
+            // Only remove lines if they have EXACTLY the same timestamp AND content
+            // (Preserves simultaneous backing vocals if they have different text)
+            const uniqueLines = lines.filter((line, index, self) =>
+                index === self.findIndex(l => l === line)
+            );
 
             return uniqueLines.join('\n');
 
