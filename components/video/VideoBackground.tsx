@@ -1,16 +1,13 @@
 import React, { memo, useMemo } from 'react';
-import { KaraokeVideo } from '../../types';
-import { useSceneSync } from '../../hooks/useSceneSync';
+import { KaraokeVideo, Scene } from '../../types';
 import { getVideoGradient } from '../../utils/videoUtils';
 
 interface VideoBackgroundProps {
     video: KaraokeVideo;
-    currentTime: number;
+    currentScene: Scene | null;
 }
 
-const VideoBackground = memo(({ video, currentTime }: VideoBackgroundProps) => {
-    const currentScene = useSceneSync(video.scenes || [], currentTime);
-
+const VideoBackground = memo(({ video, currentScene }: VideoBackgroundProps) => {
     const [color1, color2] = useMemo(() => getVideoGradient(video.id), [video.id]);
 
     return (
@@ -41,11 +38,9 @@ const VideoBackground = memo(({ video, currentTime }: VideoBackgroundProps) => {
         </>
     );
 }, (prev, next) => {
-    // Only re-render if video ID changes or scene/current time logic needs update.
-    // Since useSceneSync depends on currentTime, we pass it through.
-    // However, we want to allow re-renders for smooth updates if necessary, 
-    // but the expensive part is the DOM. React.memo is okay here.
-    return prev.video.id === next.video.id && Math.abs(prev.currentTime - next.currentTime) < 0.1;
+    // Only re-render if video ID changes or the scene ID changes.
+    // This ignores all other prop changes, preventing re-renders on every frame.
+    return prev.video.id === next.video.id && prev.currentScene?.id === next.currentScene?.id;
 });
 
 export default VideoBackground;

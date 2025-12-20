@@ -12,105 +12,100 @@ export const useVideoPlayback = (
     const [error, setError] = useState<string | null>(null);
     const [isStalled, setIsStalled] = useState(false);
 
-    // Handle play/pause based on active state
+    // Initial load handling
     useEffect(() => {
         const audio = audioRef.current;
         if (!audio) return;
 
-        const attemptPlay = async () => {
-            try {
-                setError(null);
-                await audio.play();
-                setIsPlaying(true);
-            } catch (err: any) {
-                console.warn("Autoplay prevented:", err);
-                setIsPlaying(false);
-                if (err.name === 'NotAllowedError') {
-                    setError('Tap to play');
-                } else {
-                    setError('Playback failed');
-                }
-            }
-        };
+        // Reset state for new video
+        setCurrentTime(0);
+        setError(null);
+        setIsStalled(false);
+        // Validating duration
+        if (Number.isFinite(audio.duration)) {
+            setDuration(audio.duration);
+        }
+
+        // We do NOT call audio.load() here automatically if the src is controlled by React
+        // React updates the src attribute, which triggers a load.
+    }, [video.id]);
+
+
+    // Handle Play/Pause based on Active State
+    useEffect(() => {
+        const audio = audioRef.current;
+        if (!audio) return;
 
         if (isActive) {
-            attemptPlay();
+            const playPromise = audio.play();
+            if (playPromise !== undefined) {
+                playPromise.catch((err) => {
+                    console.warn(`Autoplay prevented for ${video.id}:`, err);
+                    setIsPlaying(false);
+                    if (err.name === 'NotAllowedError') {
+                        setError('Tap to play');
+                    }
+                });
+            }
         } else {
             audio.pause();
             setIsPlaying(false);
-            setError(null);
         }
     }, [isActive, video.id]);
 
-    // Handle audio events
+
+    // Event Listeners - Bind once per audio element reference
     useEffect(() => {
         const audio = audioRef.current;
         if (!audio) return;
 
         const handleTimeUpdate = () => {
+            // Optimization: only update state if difference is significant to reduce renders?
+            // For lyrics, we kind of need frequent updates.
+            // But we can check if it actually changed? audio.currentTime changes constantly.
             setCurrentTime(audio.currentTime);
             if (isStalled) setIsStalled(false);
         };
 
-        const handleDurationChange = () => {
-            setDuration(audio.duration);
-        };
-
-        const handleEnded = () => {
-            setIsPlaying(false);
-            audio.currentTime = 0;
-            if (isActive) {
-                audio.play().catch(() => { });
-            }
-        };
-
+        const handleDurationChange = () => setDuration(audio.duration);
         const handleWaiting = () => setIsStalled(true);
         const handlePlaying = () => {
             setIsStalled(false);
             setIsPlaying(true);
+            setError(null);
         };
         const handlePause = () => setIsPlaying(false);
-        const handleError = () => {
+        const handleEnded = () => {
+            setIsPlaying(false);
+            if (isActive) {
+                audio.currentTime = 0;
+                audio.play().catch(() => { });
+            }
+        };
+        const handleError = (e: Event) => {
+            console.error("Audio Error:", e);
             setIsPlaying(false);
             setError('Error loading audio');
         };
 
         audio.addEventListener('timeupdate', handleTimeUpdate);
         audio.addEventListener('durationchange', handleDurationChange);
-        audio.addEventListener('ended', handleEnded);
         audio.addEventListener('waiting', handleWaiting);
         audio.addEventListener('playing', handlePlaying);
         audio.addEventListener('pause', handlePause);
+        audio.addEventListener('ended', handleEnded);
         audio.addEventListener('error', handleError);
-
-        // Set initial state if audio is already loaded
-        if (audio.readyState >= 1) {
-            setDuration(audio.duration);
-        }
 
         return () => {
             audio.removeEventListener('timeupdate', handleTimeUpdate);
             audio.removeEventListener('durationchange', handleDurationChange);
-            audio.removeEventListener('ended', handleEnded);
             audio.removeEventListener('waiting', handleWaiting);
             audio.removeEventListener('playing', handlePlaying);
             audio.removeEventListener('pause', handlePause);
+            audio.removeEventListener('ended', handleEnded);
             audio.removeEventListener('error', handleError);
         };
-    }, [isActive]); // Re-bind if active state changes significantly (though refs are stable)
-
-    // Reset when video changes
-    useEffect(() => {
-        setCurrentTime(0);
-        setError(null);
-        setIsStalled(false);
-
-        const audio = audioRef.current;
-        if (audio) {
-            audio.currentTime = 0;
-            audio.load(); // Force reload for new source
-        }
-    }, [video.id]);
+    }, [audioRef.current, isActive]); // Only re-bind if the actual element changes or active state fundamental shifts require it
 
     const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 

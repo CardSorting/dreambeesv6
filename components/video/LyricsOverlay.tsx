@@ -1,15 +1,13 @@
 import React, { memo } from 'react';
 import { LyricLine } from '../../types';
-import { useLyricSync } from '../../hooks/useLyricSync';
 
 interface LyricsOverlayProps {
-    lyrics: LyricLine[];
-    currentTime: number;
+    currentLyric: LyricLine | null;
+    prevLyric: LyricLine | null;
+    nextLyric: LyricLine | null;
 }
 
-const LyricsOverlay = memo(({ lyrics, currentTime }: LyricsOverlayProps) => {
-    const { currentLyric, prevLyric, nextLyric } = useLyricSync(lyrics, currentTime);
-
+const LyricsOverlay = memo(({ currentLyric, prevLyric, nextLyric }: LyricsOverlayProps) => {
     return (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
             <div className="text-center px-12 space-y-8 max-w-xl">
@@ -35,6 +33,13 @@ const LyricsOverlay = memo(({ lyrics, currentTime }: LyricsOverlayProps) => {
                 )}
             </div>
         </div>
+    );
+}, (prev, next) => {
+    // Only re-render if the lyrics text actually changes.
+    return (
+        prev.currentLyric?.text === next.currentLyric?.text &&
+        prev.prevLyric?.text === next.prevLyric?.text &&
+        prev.nextLyric?.text === next.nextLyric?.text
     );
 });
 

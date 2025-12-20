@@ -4,6 +4,8 @@ import { Play, AlertCircle } from 'lucide-react';
 import { KaraokeVideo } from '../types';
 import { useVideoActions } from '../hooks/useVideoActions';
 import { useVideoPlayback } from '../hooks/useVideoPlayback';
+import { useSceneSync } from '../hooks/useSceneSync';
+import { useLyricSync } from '../hooks/useLyricSync';
 import VideoBackground from './video/VideoBackground';
 import LyricsOverlay from './video/LyricsOverlay';
 import VideoControls from './video/VideoControls';
@@ -53,6 +55,11 @@ const VideoCard: React.FC<VideoCardProps> = ({ video, isActive, onUserClick, onA
         play
     } = useVideoPlayback(video, isActive, audioRef);
 
+    // Hoisted Sync Logic - Calculated here, passed down as stable objects
+    const currentScene = useSceneSync(video.scenes || [], currentTime);
+    const { currentLyric, prevLyric, nextLyric } = useLyricSync(video.lyrics || [], currentTime);
+
+
     // Actions Hook - Handles social interactions
     const {
         bookmarked,
@@ -78,12 +85,13 @@ const VideoCard: React.FC<VideoCardProps> = ({ video, isActive, onUserClick, onA
             {/* Visual Layers */}
             <VideoBackground
                 video={video}
-                currentTime={currentTime}
+                currentScene={currentScene}
             />
 
             <LyricsOverlay
-                lyrics={video.lyrics}
-                currentTime={currentTime}
+                currentLyric={currentLyric}
+                prevLyric={prevLyric}
+                nextLyric={nextLyric}
             />
 
             {/* Interaction Layers */}
