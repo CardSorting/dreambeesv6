@@ -39,13 +39,24 @@ const AppContent: React.FC = () => {
     const [profileUserId, setProfileUserId] = useState<string | null>(null);
 
     // DEBUG LOGGING
+    const isMountedRef = React.useRef(true);
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => { isMountedRef.current = false; };
+    }, []);
+
     useEffect(() => {
         console.log('[AppContent] Auth State Changed:', { authLoading, userUid: user?.uid });
     }, [authLoading, user]);
 
     useEffect(() => {
-        console.log('[AppContent] View State Changed:', { currentView, profileUserId });
-    }, [currentView, profileUserId]);
+        console.log('[AppContent] View State Changed ->', JSON.stringify({
+            currentView,
+            profileUserId,
+            hasUser: !!user,
+            authLoading
+        }, null, 2));
+    }, [currentView, profileUserId, user, authLoading]);
 
     // For user profiles or static lists
     const [staticVideos, setStaticVideos] = useState<KaraokeVideo[]>([]);
@@ -94,6 +105,7 @@ const AppContent: React.FC = () => {
         const protectedViews: AppView[] = ['profile', 'create', 'pricing', 'discovery'];
 
         if (protectedViews.includes(view) && !user) {
+            console.warn('[AppContent] Blocking navigation to protected view:', view);
             handleAuthRequired();
             return;
         }
@@ -106,6 +118,7 @@ const AppContent: React.FC = () => {
     };
 
     const handleUserClick = (userId: string) => {
+        console.log('[AppContent] handleUserClick triggered for:', userId);
         if (!user) {
             handleAuthRequired();
             return;
@@ -118,6 +131,7 @@ const AppContent: React.FC = () => {
     useEffect(() => {
         const protectedViews: (AppView | 'user_feed')[] = ['profile', 'create', 'pricing', 'discovery'];
         if (!authLoading && !user && protectedViews.includes(currentView)) {
+            console.warn('[AppContent] Promoting to Feed due to missing auth for view:', currentView);
             setCurrentView('feed');
         }
     }, [user, currentView, authLoading]);
@@ -135,10 +149,37 @@ const AppContent: React.FC = () => {
     };
 
     const handleVideoClick = async (video: KaraokeVideo) => {
-        const videos = await getUserVideos(video.userId);
-        setStaticVideos(videos);
+        console.log('[AppContent] handleVideoClick triggered for:', video.id);
+
+        // Optimistic update: Show the clicked video immediately to preserve user gesture token for autoplay
+        const tempVideos = [video];
+        setStaticVideos(tempVideos);
         setInitialVideoId(video.id);
         setCurrentView('user_feed');
+
+        try {
+            // Fetch full list in background
+            const videos = await getUserVideos(video.userId);
+
+            // Ensure we don't disrupt the playing video. 
+            // If the user already navigated away, don't update.
+            if (isMountedRef.current && currentView === 'user_feed') { // Check if still viewing
+                // We ideally want to replace the list but keep the current video playing.
+                // Feed keys by ID, so replacing the array where video[0] is the same ID *should* trigger a re-render
+                // but might preserve the DOM if the key matches.
+                // However, we need to handle the case where fetching takes time.
+                setStaticVideos(videos);
+            } else if (isMountedRef.current) {
+                // Even if view changed, update state for next time? No, might confuse.
+                // Actually `currentView` check above is tricky because `currentView` is state, 
+                // and we are in a closure. 
+                // Better to just set it.
+                setStaticVideos(videos);
+            }
+        } catch (error) {
+            console.error('[AppContent] Failed to fetch user videos:', error);
+            // Fallback: If fetch fails, we at least have the one video.
+        }
     };
 
     if (authLoading) {

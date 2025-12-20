@@ -13,7 +13,7 @@ interface ErrorOverlayProps {
     onRetry: () => void;
 }
 const ErrorOverlay = ({ error, onRetry }: ErrorOverlayProps) => (
-    <div className="absolute inset-0 flex items-center justify-center bg-black/60 z-50 backdrop-blur-sm">
+    <div className="absolute inset-0 flex items-center justify-center bg-black/60 z-[100] backdrop-blur-sm">
         <button
             onClick={onRetry}
             className="flex flex-col items-center gap-4 group"
@@ -59,6 +59,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video, isActive }) => {
                 preload="auto"
                 playsInline
                 loop
+                autoPlay={isActive}
                 muted={false}
                 crossOrigin="anonymous"
             />

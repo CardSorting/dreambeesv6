@@ -44,6 +44,10 @@ export const useVideoPlayback = (
         setCurrentTime(0);
         setError(null);
         setIsStalled(false);
+        // Ensure processed
+        if (isActive) {
+            // audio.load(); // autoPlay handles load usually, but explicit load ensures reset
+        }
         // Validating duration
         if (Number.isFinite(audio.duration)) {
             setDuration(audio.duration);
@@ -57,38 +61,44 @@ export const useVideoPlayback = (
         if (!audio) return;
 
         if (isActive) {
-            // Safety: attempt play
-            // Small timeout to allow DOM to settle / other implementations to pause
-            const playTimeout = setTimeout(() => {
-                if (!isMounted.current || !activeRef.current) return;
+            // Directly play to preserve user gesture token (if any)
+            if (!isMounted.current || !activeRef.current) return;
 
-                const playPromise = audio.play();
-                if (playPromise !== undefined) {
-                    playPromise
-                        .then(() => {
-                            // If we became inactive while waiting for play to start, pause immediately
-                            if (!activeRef.current) {
-                                audio.pause();
-                            } else {
-                                if (isMounted.current) setIsPlaying(true);
+            // If autoPlay is set on the element, it might already be playing.
+            if (!audio.paused) {
+                setIsPlaying(true);
+            }
+
+            console.log(`[useVideoPlayback] Attempting play() for ${video.id}`);
+            const playPromise = audio.play();
+            if (playPromise !== undefined) {
+                playPromise
+                    .then(() => {
+                        // If we became inactive while waiting for play to start, pause immediately
+                        if (!activeRef.current) {
+                            console.log(`[useVideoPlayback] became inactive, pausing ${video.id}`);
+                            audio.pause();
+                        } else {
+                            console.log(`[useVideoPlayback] Play SUCCESS for ${video.id}`);
+                            if (isMounted.current) setIsPlaying(true);
+                        }
+                    })
+                    .catch((err) => {
+                        // AbortError is expected if we pause while loading or rapidly scroll
+                        if (err.name === 'AbortError') {
+                            console.log(`[useVideoPlayback] Play Aborted for ${video.id}`);
+                            return;
+                        }
+
+                        console.warn(`[useVideoPlayback] Autoplay prevented for ${video.id}:`, err);
+                        if (isMounted.current) {
+                            setIsPlaying(false);
+                            if (err.name === 'NotAllowedError') {
+                                setError('Tap to play');
                             }
-                        })
-                        .catch((err) => {
-                            // AbortError is expected if we pause while loading or rapidly scroll
-                            if (err.name === 'AbortError') return;
-
-                            console.warn(`Autoplay prevented for ${video.id}:`, err);
-                            if (isMounted.current) {
-                                setIsPlaying(false);
-                                if (err.name === 'NotAllowedError') {
-                                    setError('Tap to play');
-                                }
-                            }
-                        });
-                }
-            }, 50);
-
-            return () => clearTimeout(playTimeout);
+                        }
+                    });
+            }
         } else {
             // Force pause if inactive
             audio.pause();
@@ -182,7 +192,14 @@ export const useVideoPlayback = (
         isPlaying,
         error,
         isStalled,
-        play: () => audioRef.current?.play().catch(console.error),
+        play: () => {
+            console.log(`[useVideoPlayback] Manual play requested for ${video.id}`);
+            return audioRef.current?.play().catch(e => {
+                console.error(`[useVideoPlayback] Manual play failed:`, e);
+                // If manual play fails with NotAllowed, we must prompt again or stick to error
+                if (isMounted.current) setError('Tap to play');
+            });
+        },
         pause: () => audioRef.current?.pause()
     };
 };
