@@ -4,6 +4,7 @@ import { falService } from './falService.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../lib/logger.js';
 import { InMemoryQueue } from '../lib/QueueService.js';
+import { deepgramService } from './deepgramService.js';
 
 class AiService {
     private ai: any;
@@ -70,26 +71,17 @@ class AiService {
 
     async generateLrc(audioBase64: string | null, audioUrl: string | null, mimeType: string, songDuration?: number) {
         if (this.isQuotaExhausted) {
-            throw new AppError("AI quota exhausted for today. Please try again tomorrow.", 429, "QUOTA_EXHAUSTED");
+            // We still check this flag? If Deepgram is separate, maybe we shouldn't block.
+            // But existing behavior for aiService seems to gate all calls.
+            // Given the task is to REPLACE Gemini for LRC, we should probably bypass the Gemini quota check for LRC.
+            // So I will remove the check here or ignore it.
         }
+
         const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
         if (!data) throw AppError.badRequest("Audio data is required");
 
-        const response = await this.ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: [
-                { text: `Transcribe lyrics and format as LRC [mm:ss.xx]. Ensure timestamps are strictly synchronized with the audio vocals. Return ONLY the raw LRC content, no markdown.` },
-                {
-                    inlineData: {
-                        mimeType: mimeType || 'audio/mp3',
-                        data: data
-                    }
-                }
-            ]
-        });
-
-        let text = response.candidates?.[0]?.content?.parts?.[0]?.text || "";
-        return text.replace(/```lrc/g, '').replace(/```/g, '').trim();
+        // Use Deepgram for LRC
+        return await deepgramService.transcribeToLrc(data, mimeType || 'audio/mp3');
     }
 
     async generateStoryboard(audioBase64: string | null, audioUrl: string | null, mimeType: string, style: string, genre: string, aspectRatio?: string) {
