@@ -77,10 +77,16 @@ export const getCDNUrl = (originalUrl: string | null | undefined, options: CDNOp
 
         if (trParams.length > 0) {
             // ImageKit classic URL based transformation
-            // endpoint/tr:w-300,h-300/image.jpg
-            // But we are appending params. Let's use query param style for safety if unsure of depth
-            // endpoint/image.jpg?tr=w-300,h-300
             cdnUrl = `${cdnUrl}?tr=${trParams.join(',')}`;
+        }
+
+        // CRITICAL: Preserve the 'alt=media' query param if it existed in the original Firebase URL.
+        // Without this, ImageKit (fetching from Firebase) might receive a JSON metadata response
+        // instead of the actual file content, breaking playback.
+        const altParam = params.get('alt');
+        if (altParam === 'media') {
+            const separator = cdnUrl.includes('?') ? '&' : '?';
+            cdnUrl = `${cdnUrl}${separator}alt=media`;
         }
 
         return cdnUrl;

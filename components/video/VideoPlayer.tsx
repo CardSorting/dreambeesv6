@@ -61,9 +61,12 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video, isActive }) => {
     const isVideoFile = useMemo(() => {
         if (!video.audioUrl) return false;
         try {
-            const urlPath = new URL(video.audioUrl).pathname.toLowerCase();
+            // Decode the path to handle Firebase's encoded slashes (%2F) correctly
+            const urlPath = new URL(video.audioUrl).pathname;
+            const decodedPath = decodeURIComponent(urlPath).toLowerCase();
+
             // Check for webm or mp4 (rendering support)
-            return urlPath.endsWith('.webm') || urlPath.endsWith('.mp4');
+            return decodedPath.endsWith('.webm') || decodedPath.endsWith('.mp4');
         } catch (e) {
             // Fallback for relative paths or invalid URLs
             return video.audioUrl.toLowerCase().split('?')[0].endsWith('.webm');
@@ -72,7 +75,6 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video, isActive }) => {
 
     const videoSrc = useMemo(() => {
         // Use CDN for playback to robustify streaming
-        // For videos: streaming auto-format often helps, but raw file is usually safer for simple playback unless using HLS
         return getCDNUrl(video.audioUrl);
     }, [video.audioUrl]);
 
