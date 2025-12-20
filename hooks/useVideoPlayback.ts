@@ -4,7 +4,7 @@ import { KaraokeVideo } from '../types';
 export const useVideoPlayback = (
     video: KaraokeVideo,
     isActive: boolean,
-    audioRef: React.RefObject<HTMLAudioElement>
+    audioRef: React.RefObject<HTMLMediaElement>
 ) => {
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(video.duration || 0);

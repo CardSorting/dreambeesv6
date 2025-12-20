@@ -40,7 +40,8 @@ interface VideoPlayerProps {
 }
 
 const VideoPlayer: React.FC<VideoPlayerProps> = ({ video, isActive }) => {
-    const audioRef = useRef<HTMLAudioElement>(null);
+    // We use a generic media ref that can point to either audio or video
+    const mediaRef = useRef<HTMLVideoElement>(null);
 
     // Playback Hook
     const {
@@ -48,17 +49,24 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video, isActive }) => {
         progress,
         error,
         play
-    } = useVideoPlayback(video, isActive, audioRef);
+    } = useVideoPlayback(video, isActive, mediaRef);
 
     // Hoisted Sync Logic - Calculated here, passed down as stable objects
     const currentScene = useSceneSync(video.scenes || [], currentTime);
     const { currentLyric, prevLyric, nextLyric } = useLyricSync(video.lyrics || [], currentTime);
 
+    // Detect if this is a full video (WebM) or just audio
+    const isVideoFile = video.audioUrl?.toLowerCase().endsWith('.webm');
+
     return (
-        <div className="absolute inset-0 w-full h-full">
-            {/* Audio Source - The heartbeat of the card */}
-            <audio
-                ref={audioRef}
+        <div className="absolute inset-0 w-full h-full bg-slate-950">
+            {/* 
+              Video Element
+              - Used for both Audio (hidden) and Video (visible) playback
+              - Handled by useVideoPlayback hook
+           */}
+            <video
+                ref={mediaRef}
                 src={video.audioUrl}
                 preload="auto"
                 playsInline
@@ -66,19 +74,28 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video, isActive }) => {
                 autoPlay={isActive}
                 muted={false}
                 crossOrigin="anonymous"
+                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${isVideoFile ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
             />
 
-            {/* Visual Layers */}
-            <VideoBackground
-                video={video}
-                currentScene={currentScene}
-            />
+            {/* 
+               Dynamic Layers (Karaoke Mode)
+               - Only show these if we are NOT playing a pre-rendered video file
+               - This prevents double-lyrics and obscuring the recorded video
+            */}
+            {!isVideoFile && (
+                <>
+                    <VideoBackground
+                        video={video}
+                        currentScene={currentScene}
+                    />
 
-            <LyricsOverlay
-                currentLyric={currentLyric}
-                prevLyric={prevLyric}
-                nextLyric={nextLyric}
-            />
+                    <LyricsOverlay
+                        currentLyric={currentLyric}
+                        prevLyric={prevLyric}
+                        nextLyric={nextLyric}
+                    />
+                </>
+            )}
 
             {/* Feedback & Error States */}
             {error && (
