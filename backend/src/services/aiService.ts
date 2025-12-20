@@ -79,7 +79,7 @@ class AiService {
                 messages: [
                     {
                         role: "system",
-                        content: "You are an expert Audio-to-LRC Transcription Engineer specializing in millisecond-perfect karaoke synchronization."
+                        content: "You are an expert Audio-to-LRC Transcription Engineer specializing in millisecond-perfect karaoke synchronization. Your ONLY output is the valid LRC file content."
                     },
                     {
                         role: "user",
@@ -92,20 +92,16 @@ class AiService {
                                 CONTEXT:
                                 ${songDuration ? `AUDIO DURATION: ${songDuration} seconds.` : ''}
                                 
-                                ARCHITECTURAL RULES:
-                                1. FORMAT: Every line must strictly follow: [mm:ss.xx] Lyric text.
-                                2. ENHANCED WORD-LEVEL TIMING: Use <mm:ss.xx> tags BEFORE EVERY INDIVIDUAL WORD (including the first word of the line).
-                                   Syntax: [mm:ss.xx] <mm:ss.xx> Word1 <mm:ss.xx> Word2 <mm:ss.xx> Word3
-                                   Example: [00:12.45] <00:12.45> Hello <00:12.80> world <00:13.10> from <00:13.30> Gemini
-                                3. SYLLABIC PRECISION: Place the tag at the exact moment the first phoneme of the word is audible. If a word is held (melisma), ensure the timing reflects the start of the word.
-                                4. PHRASING:
-                                   - Break lines based on musical breath and phrasing.
-                                   - Keep lines concise (max 8 words).
-                                   - Avoid splitting a single sentence across many lines unless there is a significant pause.
-                                5. NON-VOCAL CONTENT:
-                                   - For instrumental breaks > 4 seconds, insert: [mm:ss.xx] [Instrumental Break]
-                                   - For background vocals, use parentheses: (Yeah, baby)
-                                6. TOTAL ACCURACY: Catch every "mhm", "yeah", and backing ad-lib. Use correct capitalization and punctuation for readability.
+                                CRITICAL TIMING RULES:
+                                1. ABSOLUTE PRECISION: Timestamps must match the EXACT start of the syllable.
+                                2. WORD-LEVEL TAGS: <mm:ss.xx> tags must be placed IMMEDIATELY before the word starts.
+                                3. PHRASING: Group words naturally.
+                                
+                                FORMAT:
+                                [mm:ss.xx] <mm:ss.xx> Word1 <mm:ss.xx> Word2 <mm:ss.xx> Word3
+                                
+                                EXAMPLE:
+                                [00:12.45] <00:12.45> Hello <00:12.80> world <00:13.10> from <00:13.30> Gemini
                                 
                                 OUTPUT: Return ONLY the raw LRC content. No markdown, no commentary.
                                 `
