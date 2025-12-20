@@ -11,11 +11,14 @@ if (!admin.apps.length) {
         console.log(`Initializing Firebase Admin with specific project ID: ${projectId}`);
         admin.initializeApp({
             credential: admin.credential.applicationDefault(),
-            projectId: projectId
+            projectId: projectId,
+            storageBucket: process.env.STORAGE_BUCKET
         });
     } else {
         console.log('Initializing Firebase Admin with default configuration');
-        admin.initializeApp();
+        admin.initializeApp({
+            storageBucket: process.env.STORAGE_BUCKET
+        });
     }
 }
 
