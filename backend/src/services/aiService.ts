@@ -71,7 +71,8 @@ class AiService {
         // Prefer URL-based transcription if available to avoid base64 overhead/limits
         if (audioUrl) {
             try {
-                return await deepgramService.generateLrc({ url: audioUrl });
+                const LATENCY_OFFSET = -0.2;
+                return await deepgramService.generateLrc({ url: audioUrl, latencyOffset: LATENCY_OFFSET });
             } catch (error) {
                 logger.warn("Deepgram URL transcription failed, falling back to base64", { error });
             }
@@ -82,7 +83,8 @@ class AiService {
         const cleanBase64 = data.includes(',') ? data.split(',')[1] : data;
 
         // Use Deepgram for high-precision, word-level timestamps
-        return await deepgramService.generateLrc({ base64: cleanBase64, mimeType });
+        const LATENCY_OFFSET = -0.2; // Shift lines to be 200ms earlier to match audio faster
+        return await deepgramService.generateLrc({ base64: cleanBase64, mimeType, latencyOffset: LATENCY_OFFSET });
     }
 
     private async fetchAudioAsBase64(url: string): Promise<string> {

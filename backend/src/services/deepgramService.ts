@@ -27,7 +27,7 @@ export class DeepgramService {
         this.deepgram = createClient(apiKey || "");
     }
 
-    async generateLrc(input: { url?: string; base64?: string; mimeType?: string }): Promise<string> {
+    async generateLrc(input: { url?: string; base64?: string; mimeType?: string; latencyOffset?: number }): Promise<string> {
         try {
             let result, error;
 
@@ -45,6 +45,8 @@ export class DeepgramService {
             } else if (input.base64 && input.mimeType) {
                 // fallback to base64
                 const buffer = Buffer.from(input.base64, "base64");
+                logger.info(`Sending ${buffer.length} bytes to Deepgram`);
+
                 ({ result, error } = await this.deepgram.listen.prerecorded.transcribeFile(
                     buffer,
                     {
@@ -68,8 +70,11 @@ export class DeepgramService {
                 throw new Error("No transcription results from Deepgram");
             }
 
+            const duration = result.metadata?.duration || 0;
+            logger.info(`Deepgram processed duration: ${duration}s`);
+
             const alternative = result.results.channels[0].alternatives[0] as DeepgramAlternative;
-            return this.formatToLrc(alternative.words);
+            return this.formatToLrc(alternative.words, input.latencyOffset || 0, duration);
 
         } catch (error: any) {
             logger.error("Deepgram LRC generation failed", { error });
@@ -77,19 +82,45 @@ export class DeepgramService {
         }
     }
 
-    private formatToLrc(words: DeepgramWord[]): string {
+    private formatToLrc(words: DeepgramWord[], latencyOffset: number, totalDuration: number = 0): string {
         if (!words || words.length === 0) return "";
 
         const lines: string[] = [];
         let currentLineWords: DeepgramWord[] = [];
         let lastEndTime = 0;
 
+        const INST_INTERVAL = 15.0; // Interval for instrumental tags
+
+        // 1. Intro Check
+        if (words[0].start > 10.0) {
+            // Insert tags every 15s until vocals start
+            for (let t = 0; t < words[0].start - 5.0; t += INST_INTERVAL) {
+                // Determine tag name based on context (Intro vs Instrumental)
+                // Storyboard AI treats them similarly but precise labeling helps debugging
+                lines.push(`[${this.formatTimestamp(t, 0)}] (Instrumental)`);
+            }
+        }
+
         // Configuration for grouping words into lines
-        const GAP_THRESHOLD = 0.5; // Seconds of silence to trigger new line
+        const GAP_THRESHOLD = 0.5;
         const MAX_CHARS_PER_LINE = 50;
 
         for (const word of words) {
             const timeSinceLast = word.start - lastEndTime;
+
+            // 2. Mid-Song Gap Check
+            if (timeSinceLast > 15.0 && lastEndTime > 0) {
+                // Flush current line first
+                if (currentLineWords.length > 0) {
+                    lines.push(this.formatOneLine(currentLineWords, latencyOffset));
+                    currentLineWords = [];
+                }
+                // Insert instrumental tags in the gap
+                for (let t = lastEndTime + 2.0; t < word.start - 5.0; t += INST_INTERVAL) {
+                    lines.push(`[${this.formatTimestamp(t, 0)}] (Instrumental)`);
+                }
+            }
+
             const currentLineLength = currentLineWords.reduce((sum, w) => sum + (w.punctuated_word || w.word).length + 1, 0);
 
             // Check if we should start a new line
@@ -98,7 +129,7 @@ export class DeepgramService {
                 (currentLineLength > MAX_CHARS_PER_LINE && [".", "?", "!"].some(p => currentLineWords[currentLineWords.length - 1].punctuated_word?.endsWith(p)));
 
             if (shouldBreak) {
-                lines.push(this.formatOneLine(currentLineWords));
+                lines.push(this.formatOneLine(currentLineWords, latencyOffset));
                 currentLineWords = [];
             }
 
@@ -106,29 +137,38 @@ export class DeepgramService {
             lastEndTime = word.end;
         }
 
-        // Flush remaining
+        // Flush remaining words
         if (currentLineWords.length > 0) {
-            lines.push(this.formatOneLine(currentLineWords));
+            lines.push(this.formatOneLine(currentLineWords, latencyOffset));
+        }
+
+        // 3. Outro Check
+        if (totalDuration > 0 && (totalDuration - lastEndTime) > 15.0) {
+            for (let t = lastEndTime + 2.0; t < totalDuration - 2.0; t += INST_INTERVAL) {
+                lines.push(`[${this.formatTimestamp(t, 0)}] (Instrumental)`);
+            }
         }
 
         return lines.join("\n");
     }
 
-    private formatOneLine(words: DeepgramWord[]): string {
+    private formatOneLine(words: DeepgramWord[], latencyOffset: number): string {
         if (words.length === 0) return "";
 
         // Line timestamp matches the first word's start
-        const lineStart = this.formatTimestamp(words[0].start);
+        const lineStart = this.formatTimestamp(words[0].start, latencyOffset);
 
         // Build the line content with <mm:ss.xx> tags before each word
         let lineContent = "";
 
         for (let i = 0; i < words.length; i++) {
             const w = words[i];
-            const wordStart = this.formatTimestamp(w.start);
+            const wordStart = this.formatTimestamp(w.start, latencyOffset);
             const text = w.punctuated_word || w.word;
 
-            lineContent += `<${wordStart}> ${text}`;
+            // Add space before subsequent tags for cleaner parsing/readability
+            const prefix = i > 0 ? " " : "";
+            lineContent += `${prefix}<${wordStart}> ${text}`;
 
             // Check for gap before next word
             if (i < words.length - 1) {
@@ -138,7 +178,7 @@ export class DeepgramService {
                 // If explicit gap > 0.3s, mark the end of this current word
                 // so the karaoke wipe stops instead of dragging to next word
                 if (gap > 0.3) {
-                    const gapTime = this.formatTimestamp(w.end);
+                    const gapTime = this.formatTimestamp(w.end, latencyOffset);
                     lineContent += ` <${gapTime}>`;
                 }
             } else {
@@ -151,10 +191,14 @@ export class DeepgramService {
         return `[${lineStart}] ${lineContent.trim()}`;
     }
 
-    private formatTimestamp(seconds: number): string {
-        const mm = Math.floor(seconds / 60).toString().padStart(2, "0");
-        const ss = Math.floor(seconds % 60).toString().padStart(2, "0");
-        const xx = Math.floor((seconds % 1) * 100).toString().padStart(2, "0"); // Hundredths
+    private formatTimestamp(seconds: number, offset: number): string {
+        // Apply offset and clamp to 0
+        // Add epsilon to handle floating point precision (e.g. 4.0 - 0.2 = 3.8)
+        const adjusted = Math.max(0, seconds + offset + 0.00001);
+
+        const mm = Math.floor(adjusted / 60).toString().padStart(2, "0");
+        const ss = Math.floor(adjusted % 60).toString().padStart(2, "0");
+        const xx = Math.floor((adjusted % 1) * 100).toString().padStart(2, "0"); // Hundredths
         return `${mm}:${ss}.${xx}`;
     }
 }
