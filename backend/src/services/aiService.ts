@@ -45,9 +45,9 @@ class AiService {
 
         // 2. Storyboard Queue (Request-Response)
         this.storyboardQueue = new InMemoryQueue(async (task) => {
-            const { audioBase64, audioUrl, mimeType, style, genre, aspectRatio } = task.data;
+            const { audioBase64, audioUrl, mimeType, style, genre, aspectRatio, songDuration } = task.data;
             try {
-                const result = await this.processStoryboardGeneration(audioBase64, audioUrl, mimeType, style, genre, aspectRatio);
+                const result = await this.processStoryboardGeneration(audioBase64, audioUrl, mimeType, style, genre, aspectRatio, songDuration);
                 task.resolve(result);
             } catch (error) {
                 task.reject(error);
@@ -56,9 +56,9 @@ class AiService {
 
         // 3. LRC Queue (Request-Response)
         this.lrcQueue = new InMemoryQueue(async (task) => {
-            const { audioBase64, audioUrl, mimeType } = task.data;
+            const { audioBase64, audioUrl, mimeType, songDuration } = task.data;
             try {
-                const result = await this.generateLrcInternal(audioBase64, audioUrl, mimeType);
+                const result = await this.generateLrcInternal(audioBase64, audioUrl, mimeType, songDuration);
                 task.resolve(result);
             } catch (error) {
                 task.reject(error);
@@ -66,7 +66,7 @@ class AiService {
         }, { concurrency: 3 });
     }
 
-    private async generateLrcInternal(audioBase64: string | null, audioUrl: string | null, mimeType: string): Promise<string> {
+    private async generateLrcInternal(audioBase64: string | null, audioUrl: string | null, mimeType: string, songDuration?: number): Promise<string> {
         const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
         if (!data) throw AppError.badRequest("Audio data is required");
 
@@ -83,16 +83,22 @@ class AiService {
                             {
                                 type: "text",
                                 text: `
-                                TASK: Generate a highly accurate LRC (Lyric) file for the provided audio.
+                                TASK: Generate a professional, high-precision LRC (Lyric) file for the provided audio.
+                                
+                                CONTEXT:
+                                ${songDuration ? `TOTAL SONG DURATION: ${songDuration} seconds.` : ''}
                                 
                                 DIRECTIVES:
-                                1. FORMAT: Use standard LRC format: [mm:ss.xx] Lyric text.
-                                2. TIMING: Every line must have a precise timestamp. Ensure the timing is synchronized perfectly with the vocals.
-                                3. DETAIL: Include all lyrics, backing vocals (in parentheses), and instrumental sections (labeled as [Instrumental]).
-                                4. STRUCTURE: Break lines logically based on phrasing and musical rhythm.
-                                5. QUALITY: This must be a professional-grade transcript. Avoid phonetic errors.
+                                1. FORMAT: Strictly use standard LRC format: [mm:ss.xx] Lyric text.
+                                2. PRECISION: Use sub-second precision (.xx) for all timestamps. TIMING IS CRITICAL.
+                                3. INSTRUMENTAL BREAKS: If there is a vocal gap longer than 5 seconds, you MUST insert a line: [mm:ss.xx] [Instrumental].
+                                4. STRUCTURE: 
+                                   - Break lines based on natural phrasing and musical breath. 
+                                   - Maximum 7-10 words per line for optimal display readability.
+                                5. COMPLETENESS: Capture all audible lyrics, including backing vocals in parentheses: (backings).
+                                6. ENDING: The final timestamp should closely match the end of the last vocal line.
                                 
-                                OUTPUT: Return ONLY the LRC content. No preamble, no conversational text.
+                                OUTPUT: Return ONLY the raw LRC content lines. No prose, no markdown code blocks, no preamble.
                                 `
                             },
                             {
@@ -114,8 +120,33 @@ class AiService {
                 if (content) fullContent += content;
             }
 
-            // Cleanup potential markdown blocks if AI includes them
-            return fullContent.replace(/```lrc/g, '').replace(/```/g, '').trim();
+            // --- Post-Processing & Optimization ---
+            // 1. Filter lines to only those matching the LRC pattern [mm:ss.xx]
+            const lrcLineRegex = /^\[\d{2,}:\d{2}\.\d{2}\].*$/;
+            let lines = fullContent
+                .split('\n')
+                .map(line => line.trim())
+                .filter(line => lrcLineRegex.test(line));
+
+            // 2. Chronological Sorting (Safety against LLM jitter)
+            lines.sort((a, b) => {
+                const timeA = a.match(/\[(\d{2,}):(\d{2})\.(\d{2})\]/);
+                const timeB = b.match(/\[(\d{2,}):(\d{2})\.(\d{2})\]/);
+                if (!timeA || !timeB) return 0;
+
+                const secondsA = parseInt(timeA[1]) * 60 + parseInt(timeA[2]) + parseInt(timeA[3]) / 100;
+                const secondsB = parseInt(timeB[1]) * 60 + parseInt(timeB[2]) + parseInt(timeB[3]) / 100;
+                return secondsA - secondsB;
+            });
+
+            // 3. Deduplication (Ensures no identical timestamps)
+            const uniqueLines = lines.filter((line, index, self) => {
+                const timestamp = line.substring(0, 10);
+                return index === self.findIndex(l => l.substring(0, 10) === timestamp);
+            });
+
+            return uniqueLines.join('\n');
+
         } catch (error: any) {
             logger.error("OpenRouter LRC generation failed", { error });
             throw AppError.internal("Failed to generate lyrics transcript");
@@ -154,10 +185,10 @@ class AiService {
     }
 
     // Public method - wraps queue
-    async generateStoryboard(audioBase64: string | null, audioUrl: string | null, mimeType: string, style: string, genre: string, aspectRatio?: string) {
+    async generateStoryboard(audioBase64: string | null, audioUrl: string | null, mimeType: string, style: string, genre: string, aspectRatio?: string, songDuration?: number) {
         return new Promise((resolve, reject) => {
             this.storyboardQueue.add({
-                data: { audioBase64, audioUrl, mimeType, style, genre, aspectRatio },
+                data: { audioBase64, audioUrl, mimeType, style, genre, aspectRatio, songDuration },
                 resolve,
                 reject
             });
@@ -165,14 +196,14 @@ class AiService {
     }
 
     // Internal Worker Logic for Storyboard
-    private async processStoryboardGeneration(audioBase64: string | null, audioUrl: string | null, mimeType: string, style: string, genre: string, aspectRatio?: string) {
+    private async processStoryboardGeneration(audioBase64: string | null, audioUrl: string | null, mimeType: string, style: string, genre: string, aspectRatio?: string, songDuration?: number) {
         const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
         if (!data) throw AppError.badRequest("Audio is required");
 
         // 1. Transcribe to LRC for timing
         let lrcContent = "";
         try {
-            lrcContent = await this.generateLrcInternal(audioBase64, audioUrl, mimeType);
+            lrcContent = await this.generateLrcInternal(audioBase64, audioUrl, mimeType, songDuration);
         } catch (error: any) {
             logger.error("Failed to generate LRC for storyboard", { error });
             // Fallback: we still want to try generating storyboard even if LRC fails
