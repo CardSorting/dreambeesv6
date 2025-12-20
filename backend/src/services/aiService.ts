@@ -338,12 +338,12 @@ class AiService {
 
             // Background Pre-generation
             if (Array.isArray(scenes)) {
-                scenes.forEach((scene: any) => {
+                scenes.forEach((scene: any, idx: number) => {
                     if (scene.prompt) {
                         this.imageQueue.add({
                             prompt: scene.prompt,
                             ratio: aspectRatio || '16:9',
-                            requestId: `bg-pregen-${Date.now()}`
+                            requestId: `bg-pregen-${Date.now()}-${idx}`
                         });
                     }
                 });

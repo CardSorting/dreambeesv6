@@ -56,24 +56,42 @@ export class FalService {
         const bucket = storage.bucket();
         const file = bucket.file(key);
 
+        logger.info("Uploading image to Firebase Storage", { data: { key, contentType, bucket: bucket.name } });
+
         await file.save(buffer, {
             contentType,
             metadata: {
-                cacheControl: 'public, max-age=31536000'
-            }
+                cacheControl: 'public, max-age=31536000',
+                metadata: {
+                    generatedBy: 'FalService',
+                    model: 'GPT-Image-1.5'
+                }
+            },
+            resumable: false
         });
 
-        // Make the file public and get URL
-        await file.makePublic();
-        return `https://storage.googleapis.com/${bucket.name}/${key}`;
+        // Ensure the file is publically accessible. 
+        // Note: Default buckets in Cloud Run/Firebase might have fine-grained access control.
+        try {
+            await file.makePublic();
+        } catch (e) {
+            logger.warn("Could not make file public, requesting signed URL or default public path", { error: e });
+        }
+
+        // Standard GCS public URL format
+        return `https://storage.googleapis.com/${bucket.name}/${encodeURIComponent(key)}`;
     }
 
     private async checkFileExists(key: string): Promise<string | null> {
-        const bucket = storage.bucket();
-        const file = bucket.file(key);
-        const [exists] = await file.exists();
-        if (exists) {
-            return `https://storage.googleapis.com/${bucket.name}/${key}`;
+        try {
+            const bucket = storage.bucket();
+            const file = bucket.file(key);
+            const [exists] = await file.exists();
+            if (exists) {
+                return `https://storage.googleapis.com/${bucket.name}/${encodeURIComponent(key)}`;
+            }
+        } catch (e) {
+            logger.error("Error checking file existence in Storage", { error: e, data: { key } });
         }
         return null;
     }
@@ -167,17 +185,34 @@ export class FalService {
                     }
                 });
 
-                let buffer: Buffer;
+                let buffer: Buffer | null = null;
                 if (dataUrl.startsWith('data:image/')) {
                     const base64Data = dataUrl.split(',')[1];
                     buffer = Buffer.from(base64Data, 'base64');
                 } else {
-                    const response = await fetch(dataUrl);
-                    if (!response.ok) {
-                        throw new Error(`Failed to fetch generated image from Fal: ${response.statusText}`);
+                    // Optimized fetch with simple retry for robustness
+                    let retries = 2;
+                    let lastError;
+                    while (retries > 0) {
+                        try {
+                            const response = await fetch(dataUrl);
+                            if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                            buffer = Buffer.from(await response.arrayBuffer());
+                            lastError = null;
+                            break;
+                        } catch (e: any) {
+                            lastError = e;
+                            retries--;
+                            if (retries > 0) {
+                                logger.warn(`Retry fetching image from Fal (${retries} left)`, { requestId, error: e.message });
+                                await new Promise(r => setTimeout(r, 1000));
+                            }
+                        }
                     }
-                    buffer = Buffer.from(await response.arrayBuffer());
+                    if (lastError) throw lastError;
                 }
+
+                if (!buffer) throw new Error("Image buffer extraction failed");
 
                 // Cache in Firebase
                 try {
