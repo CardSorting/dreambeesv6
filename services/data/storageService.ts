@@ -1,60 +1,49 @@
-import { api } from '../../lib/api';
+import { storage, auth } from '../../lib/firebase';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { v4 as uuidv4 } from 'uuid';
 
 export interface UploadMediaResponse {
     url: string;
-    uploadUrl?: string; // Pre-signed URL for PUT
-    publicUrl?: string; // Final public URL
-    key?: string;       // Storage key
+    key?: string;
 }
 
 export const storageService = {
     /**
-     * Get a pre-signed URL for direct upload from the backend
-     */
-    getUploadUrl: async (mimeType: string, folder: string = 'videos'): Promise<UploadMediaResponse> => {
-        return api.post<UploadMediaResponse>('/get-upload-url', { mimeType, folder });
-    },
-
-    /**
-     * Upload a Blob/File directly to a signed URL using PUT
-     */
-    uploadToSignedUrl: async (url: string, blob: Blob | File, mimeType: string): Promise<void> => {
-        const response = await fetch(url, {
-            method: 'PUT',
-            body: blob,
-            headers: {
-                'Content-Type': mimeType
-            }
-        });
-
-        if (!response.ok) {
-            throw new Error(`Upload failed with status ${response.status}: ${response.statusText}`);
-        }
-    },
-
-    /**
-     * Helper to handle the full flow: get signed URL -> upload -> return public URL
-     */
-    /**
-     * Upload a Blob/File via backend proxy to bypass CORS
+     * Upload a Blob/File directly to Firebase Storage
      */
     uploadFile: async (blob: Blob | File, mimeType: string, folder: string = 'videos'): Promise<string> => {
-        console.log(`[storageService] Starting proxy upload for ${mimeType} in ${folder}`);
-
         try {
-            // Use the proxy endpoint directly
-            const response = await api.upload<{ publicUrl: string }>(
-                '/upload-proxy',
-                blob as File,
-                'file',
-                { folder }
-            );
+            const user = auth.currentUser;
+            if (!user) {
+                throw new Error('User must be authenticated to upload files.');
+            }
 
-            console.log(`[storageService] Proxy upload complete. URL: ${response.publicUrl}`);
-            return response.publicUrl;
+            let extension = mimeType.split('/')[1] || 'bin';
+            if (extension.includes(';')) {
+                extension = extension.split(';')[0];
+            }
+
+            // Organize by user ID for better security rules structure if needed later, 
+            // or keep existing flattened structure but authenticated.
+            // Using a simple folder structure as requested.
+            const fileName = `${folder}/${user.uid}/${uuidv4()}.${extension}`;
+            const storageRef = ref(storage, fileName);
+
+            const metadata = {
+                contentType: mimeType,
+            };
+
+            const snapshot = await uploadBytes(storageRef, blob, metadata);
+            const downloadURL = await getDownloadURL(snapshot.ref);
+
+            console.log(`[storageService] Upload complete. URL: ${downloadURL}`);
+            return downloadURL;
+
         } catch (error) {
-            console.error('[storageService] Proxy upload failed', error);
+            console.error('[storageService] Upload failed', error);
             throw error;
         }
-    }
+    },
+
+    // Legacy methods removed as requested ("no backwards compatibility")
 };

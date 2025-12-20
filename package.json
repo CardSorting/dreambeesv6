@@ -12,11 +12,13 @@
     "@google/genai": "^1.33.0",
     "@stripe/react-stripe-js": "^5.4.1",
     "@stripe/stripe-js": "^8.6.0",
+    "@types/uuid": "^10.0.0",
     "firebase": "^11.1.0",
     "idb": "^8.0.3",
     "lucide-react": "^0.561.0",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "uuid": "^13.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.18",

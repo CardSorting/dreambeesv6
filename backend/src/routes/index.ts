@@ -5,11 +5,9 @@ import paymentRoutes from './paymentRoutes.js';
 import profileRoutes from './profileRoutes.js';
 import feedRoutes from './feedRoutes.js';
 import projectRoutes from './projectRoutes.js';
-import mediaRoutes from './mediaRoutes.js';
 
 const router = Router();
 
-router.use('/', mediaRoutes);
 router.use('/', geminiRoutes);
 router.use('/', jobRoutes);
 router.use('/payment', paymentRoutes);

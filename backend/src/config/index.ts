@@ -31,6 +31,10 @@ export const config = {
 
     gemini: {
         apiKey: process.env.API_KEY || process.env.GEMINI_API_KEY,
+    },
+
+    fal: {
+        key: process.env.FAL_KEY
     }
 };
 
@@ -44,4 +48,8 @@ for (const key of requiredB2) {
 
 if (!config.gemini.apiKey) {
     console.warn('Warning: Gemini API Key is missing from environment');
+}
+
+if (!process.env.FAL_KEY) {
+    console.warn('Warning: FAL_KEY is missing from environment');
 }

@@ -1,0 +1,131 @@
+import { fal } from "@fal-ai/client";
+import { logger } from '../lib/logger.js';
+import { AppError } from '../utils/AppError.js';
+import { storage } from '../lib/firebase.js'; // Use admin storage
+import { createHash } from 'crypto';
+
+interface ImageSize {
+    width: number;
+    height: number;
+}
+
+const RATIO_MAP: Record<string, ImageSize> = {
+    "16:9": { width: 1280, height: 720 },
+    "9:16": { width: 720, height: 1280 },
+    "1:1": { width: 1024, height: 1024 },
+    "4:3": { width: 1024, height: 768 },
+    "3:4": { width: 768, height: 1024 }
+};
+
+const STORAGE_PATHS = {
+    CACHE: 'generated/cache'
+};
+
+export class FalService {
+    constructor() {
+        if (!process.env.FAL_KEY) {
+            logger.warn("FAL_KEY not set. Image generation will fail.");
+        }
+        fal.config({
+            credentials: process.env.FAL_KEY
+        });
+    }
+
+    private getDimensions(aspectRatio: string = "16:9"): ImageSize {
+        return RATIO_MAP[aspectRatio] || RATIO_MAP["16:9"];
+    }
+
+    private generateDeterministicKey(prefix: string, content: string, extension: string): string {
+        const hash = createHash('sha256').update(content).digest('hex');
+        return `${prefix}/${hash}.${extension}`;
+    }
+
+    private async uploadToFirebase(buffer: Buffer, key: string, contentType: string): Promise<string> {
+        const bucket = storage.bucket();
+        const file = bucket.file(key);
+
+        await file.save(buffer, {
+            contentType,
+            metadata: {
+                cacheControl: 'public, max-age=31536000'
+            }
+        });
+
+        // Make the file public and get URL
+        await file.makePublic();
+        return `https://storage.googleapis.com/${bucket.name}/${key}`;
+    }
+
+    private async checkFileExists(key: string): Promise<string | null> {
+        const bucket = storage.bucket();
+        const file = bucket.file(key);
+        const [exists] = await file.exists();
+        if (exists) {
+            return `https://storage.googleapis.com/${bucket.name}/${key}`;
+        }
+        return null;
+    }
+
+    async generateImage(prompt: string, requestId?: string, aspectRatio: string = "16:9"): Promise<string> {
+        const cacheKey = this.generateDeterministicKey(STORAGE_PATHS.CACHE, `${prompt}:${aspectRatio}`, 'png');
+
+        try {
+            const cachedUrl = await this.checkFileExists(cacheKey);
+            if (cachedUrl) {
+                logger.info("Cache hit for image (Fal)", { requestId, data: { cacheKey } });
+                return cachedUrl;
+            }
+        } catch (e) {
+            logger.warn("Cache check failed", { error: e });
+        }
+
+        const imageSize = this.getDimensions(aspectRatio);
+
+        try {
+            logger.info("Submitting Fal AI request", { requestId, data: { prompt, imageSize } });
+
+            const result: any = await fal.subscribe("fal-ai/z-image/turbo", {
+                input: {
+                    prompt: prompt,
+                    image_size: imageSize,
+                    num_inference_steps: 4,
+                    seed: Math.floor(Math.random() * 1000000),
+                    enable_safety_checker: true,
+                    sync_mode: true
+                },
+                logs: true
+            });
+
+            if (result.images && result.images.length > 0) {
+                const image = result.images[0];
+                const dataUrl = image.url;
+
+                let buffer: Buffer;
+                if (dataUrl.startsWith('data:image/')) {
+                    const base64Data = dataUrl.split(',')[1];
+                    buffer = Buffer.from(base64Data, 'base64');
+                } else {
+                    const response = await fetch(dataUrl);
+                    buffer = Buffer.from(await response.arrayBuffer());
+                }
+
+                // Cache in Firebase
+                try {
+                    return await this.uploadToFirebase(buffer, cacheKey, 'image/png');
+                } catch (e) {
+                    logger.error("Failed to upload to Firebase", { error: e });
+                    return dataUrl; // Fallback to original URL
+                }
+            } else {
+                throw new Error("No images returned from Fal AI");
+            }
+
+        } catch (error: any) {
+            logger.error("Fal AI generation failed", { requestId, error });
+            throw new AppError("Image generation failed", 500, "IMAGE_GEN_FAILED");
+        }
+    }
+}
+
+export const falService = new FalService();
+

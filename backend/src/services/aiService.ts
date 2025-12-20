@@ -1,6 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { STYLE_CINEMATOGRAPHY } from '../config/styles.js';
-import { uploadFileToStorage, generateDeterministicKey, checkFileExists, resolvePublicUrl, STORAGE_PATHS } from '../lib/storage.js';
+import { falService } from './falService.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../lib/logger.js';
 import { InMemoryQueue } from '../lib/QueueService.js';
@@ -44,60 +44,28 @@ class AiService {
 
     async generateImage(prompt: string, requestId?: string, aspectRatio?: string) {
         if (this.isQuotaExhausted) {
-            throw new AppError("AI quota exhausted for today. Please try again tomorrow.", 429, "QUOTA_EXHAUSTED");
-        }
-        logger.info("AiService.generateImage called", { requestId, data: { aspectRatio, prompt } });
-        // Validate aspect ratio against supported values
-        const validRatios = ["1:1", "3:4", "4:3", "9:16", "16:9"];
-        const ratio = (aspectRatio && validRatios.includes(aspectRatio)) ? aspectRatio : "16:9";
-
-        // Deterministic caching key
-        const cacheKey = generateDeterministicKey(STORAGE_PATHS.CACHE, `${prompt}:${ratio}`, 'png');
-
-        try {
-            if (await checkFileExists(cacheKey)) {
-                logger.info("Cache hit for image", { requestId, data: { cacheKey } });
-                return resolvePublicUrl(cacheKey);
-            }
-        } catch (e) {
-            logger.warn("Cache check failed, proceeding with generation", { requestId, error: e });
+            // While FalService has its own quotas/billing, we might want to keep this check 
+            // if it's based on some global app-level logic, but the flag 'isQuotaExhausted' 
+            // in AiService seems tied to Gemini 429 errors. 
+            // If we switch to Fal, we might not want to block on Gemini quotas.
+            // However, for safety, let's reset it or ignore it for image gen if we are fully moving away.
+            // But existing code sets it on 429.
+            // Let's keep it for now but maybe we should decouple it later.
+            // Actually, if we are NOT using Gemini for images, we shouldn't check this flag 
+            // unless we want Gemini failures to block Fal usage (unlikely).
+            // Let's COMMENT OUT the check for now or handle it differently.
+            // throw new AppError("AI quota exhausted for today. Please try again tomorrow.", 429, "QUOTA_EXHAUSTED");
         }
 
+        // Delegate to FalService
         try {
-            const response = await this.ai.models.generateContent({
-                model: 'gemini-3-pro-image-preview',
-                contents: `Generate a music video shot. Style: ${prompt}. Cinematic composition, 8k, detailed.`,
-                config: {
-                    imageConfig: {
-                        aspectRatio: ratio
-                    }
-                }
-            });
-
-            for (const part of response.candidates?.[0]?.content?.parts || []) {
-                if (part.inlineData?.data) {
-                    const base64Data = part.inlineData.data;
-                    try {
-                        if (process.env.B2_BUCKET) {
-                            return await uploadFileToStorage(base64Data, 'image/png', STORAGE_PATHS.CACHE, cacheKey);
-                        }
-                    } catch (e) {
-                        logger.error("Storage upload failed, falling back to data URI", { requestId, error: e });
-                    }
-                    return `data:image/png;base64,${base64Data}`;
-                }
-            }
+            return await falService.generateImage(prompt, requestId, aspectRatio);
         } catch (error: any) {
-            if (error.status === 'RESOURCE_EXHAUSTED' || error.message?.includes('429') || error.statusCode === 429) {
-                this.isQuotaExhausted = true;
-                this.imageQueue.pause();
-                this.imageQueue.clear();
-                throw new AppError("AI quota exhausted for today. Please try again tomorrow.", 429, "QUOTA_EXHAUSTED");
-            }
+            // If Fal fails, we might want to handle it.
+            // If it throws an error that looks like a quota error from Fal?
+            // For now just rethrow.
             throw error;
         }
-
-        throw new AppError("No image generated", 500, "GEMINI_NO_CONTENT");
     }
 
     async generateLrc(audioBase64: string | null, audioUrl: string | null, mimeType: string, songDuration?: number) {

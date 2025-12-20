@@ -18,7 +18,10 @@ export const projectService = {
     /**
      * Creates the project record in the database.
      */
-    createProjectRecord: async (projectData: ProjectCreationData) => {
+    /**
+     * Creates the project record in the database.
+     */
+    createProject: async (projectData: ProjectCreationData) => {
         return api.post('/projects', projectData);
     },
 
@@ -40,7 +43,7 @@ export const projectService = {
 
         // 2. Create DB Record
         const name = `Video ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}`;
-        const project = await projectService.createProjectRecord({
+        const project = await projectService.createProject({
             userId,
             name,
             videoUrl,

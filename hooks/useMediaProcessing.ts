@@ -2,7 +2,8 @@ import { useState } from 'react';
 
 import { Scene } from '../types';
 import { trackAction, trackError, trackPerformance } from '../utils/observability';
-import { mediaService } from '../services/data/mediaService';
+import { aiService } from '../services/ai/aiService';
+import { storageService } from '../services/data/storageService';
 
 const fileToBase64 = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -55,7 +56,8 @@ export const useMediaProcessing = ({
             // 1.5 Upload audio first to get a URL
             let audioUrl: string | undefined;
             try {
-                audioUrl = await mediaService.uploadMedia(base64Data, file.type);
+                const folder = file.type.startsWith('video') ? 'videos' : 'audio';
+                audioUrl = await storageService.uploadFile(file, file.type, folder);
                 setProcessingStatus(prev => ({ ...prev, upload: 'success' }));
             } catch (uploadErr) {
                 console.warn("Audio upload failed, falling back to base64 transmission:", uploadErr);
@@ -66,8 +68,8 @@ export const useMediaProcessing = ({
             // 2. Parallel Execution of Analysis
             setProcessingStatus(prev => ({ ...prev, lyrics: 'loading', storyboard: 'loading' }));
 
-            const lyricsPromise = mediaService.generateLyrics(audioUrl || null, audioUrl ? null : base64Data, file.type);
-            const storyboardPromise = mediaService.generateStoryboard(
+            const lyricsPromise = aiService.generateLyrics(audioUrl || null, audioUrl ? null : base64Data, file.type);
+            const storyboardPromise = aiService.generateStoryboard(
                 audioUrl || null,
                 audioUrl ? null : base64Data,
                 file.type,
@@ -154,7 +156,7 @@ export const useMediaProcessing = ({
 
             try {
                 const startGen = performance.now();
-                const imageUrl = await mediaService.generateImage(sceneToProcess.prompt, aspectRatio);
+                const imageUrl = await aiService.generateImage(sceneToProcess.prompt, aspectRatio);
                 trackPerformance('imageGeneration', performance.now() - startGen);
 
                 setScenes((prev: Scene[]) => {
