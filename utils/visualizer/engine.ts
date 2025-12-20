@@ -26,8 +26,11 @@ interface CachedTextLayout {
 
 export class VisualizerEngine {
     private particles: Float32Array;
-    private particleCount = 200; // Increased for density
+    private particleCount = 200;
     private particleStride = 7;
+
+    // Performance: Sprite for particles
+    private particleSprite: HTMLCanvasElement | null = null;
 
     // Cache for wrapped text to avoid re-measuring every frame
     private textCache: Map<string, CachedTextLayout> = new Map();
@@ -37,6 +40,30 @@ export class VisualizerEngine {
     constructor() {
         this.particles = new Float32Array(this.particleCount * this.particleStride);
         this.initParticles(1920, 1080);
+        this.createParticleSprite();
+    }
+
+    private createParticleSprite() {
+        // Create a pre-rendered smooth dot
+        if (typeof document === 'undefined') return; // Server-side safety
+
+        const size = 32;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const center = size / 2;
+        const gradient = ctx.createRadialGradient(center, center, 0, center, center, center);
+        gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        gradient.addColorStop(0.4, 'rgba(255, 230, 200, 0.8)');
+        gradient.addColorStop(1, 'rgba(255, 230, 200, 0)');
+
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, size, size);
+
+        this.particleSprite = canvas;
     }
 
     private initParticles(w: number, h: number) {
@@ -50,8 +77,8 @@ export class VisualizerEngine {
         this.particles[o + 0] = Math.random() * w; // x
         this.particles[o + 1] = randomY ? Math.random() * h : h + 20; // y
         this.particles[o + 2] = (Math.random() - 0.5) * 0.5; // vx
-        this.particles[o + 3] = -(Math.random() * 0.5 + 0.5); // vy (faster upward)
-        this.particles[o + 4] = Math.random() * 2.5 + 0.5; // size
+        this.particles[o + 3] = -(Math.random() * 0.5 + 0.5); // vy 
+        this.particles[o + 4] = Math.random() * 2.5 + 0.5; // size base
         this.particles[o + 5] = Math.random() * 0.5 + 0.2; // alpha base
         this.particles[o + 6] = Math.random() * 100; // phase
     }
@@ -73,20 +100,20 @@ export class VisualizerEngine {
         // Apply High-DPI scale
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        // 1. Clear with deep fade for trail effect if desired, but clean clear is better for sharp text
+        // 1. Clear
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(0, 0, dw, dh);
 
-        // 2. Background (Cinematic)
+        // 2. Background
         this.drawBackground(ctx, state, getImage);
 
-        // 3. Particles (Depth)
+        // 3. Particles (Optimized)
         this.drawParticles(ctx, dw, dh, bassScale, deltaTime);
 
-        // 4. Spectrum (Subtle)
+        // 4. Spectrum
         this.drawSpectrum(ctx, state);
 
-        // 5. Lyrics (Centerpiece)
+        // 5. Lyrics
         this.drawLyrics(ctx, state);
 
         // 6. Watermark
@@ -99,47 +126,48 @@ export class VisualizerEngine {
         const cur = scenes[sceneIndex];
         const prev = scenes[sceneIndex - 1];
 
+        // Shared optimization: Pre-calculate common fade logic
+        const fade = 2.5;
+
+        // Helper defined outside loop to avoid allocation (though JS engine optimizes this well, being explicit helps)
         const drawLayer = (sc: Scene, opacity: number, idx: number) => {
             if (!sc.imageUrl) return false;
             const img = getImage(sc.imageUrl);
             if (!img) return false;
+
+            // Optimization: Skip if fully transparent
+            if (opacity < 0.01) return true;
+
             const duration = 20;
-            const zoomAmount = 0.2; // Stronger zoom
+            const zoomAmount = 0.2;
             const progress = ((t - sc.time) % duration) / duration;
 
-            // Ken Burns Effect
             let scale, tx, ty;
-            const seed = idx * 13.0; // Pseudorandom based on index
 
             if (idx % 2 === 0) {
-                // Pan Right + Zoom In
                 scale = 1.05 + (progress * zoomAmount);
                 tx = -(progress * (dw * 0.08));
                 ty = -(progress * (dh * 0.05));
             } else {
-                // Pan Left + Zoom Out (start zoomed)
                 scale = (1.05 + zoomAmount) - (progress * zoomAmount);
                 tx = -((1 - progress) * (dw * 0.08));
                 ty = -((1 - progress) * (dh * 0.05));
             }
 
-            const bassKick = (bassScale - 1.0) * 0.02;
-            scale += bassKick;
+            scale += (bassScale - 1.0) * 0.02;
 
             const r = Math.max(dw / img.width, dh / img.height);
             const sw = img.width * r * scale;
             const sh = img.height * r * scale;
-
-            // Center anchor for scaling
             const cx = (dw - sw) / 2 + tx;
             const cy = (dh - sh) / 2 + ty;
 
             ctx.save();
             ctx.globalAlpha = opacity;
-            // Slight vignette per layer
             ctx.drawImage(img, 0, 0, img.width, img.height, cx, cy, sw, sh);
 
-            // Darken inactive background layers slightly more
+            // Baked-in darken overlay for inactive?
+            // Just drawing a global darken is faster than per-layer if we can, but layer-specific is fine.
             ctx.fillStyle = 'rgba(0,0,0,0.3)';
             ctx.fillRect(0, 0, dw, dh);
 
@@ -149,13 +177,11 @@ export class VisualizerEngine {
 
         let drawn = false;
         if (cur && cur.imageUrl) {
-            const fade = 2.5; // Longer, cinematic crossfade
             const inSc = t - cur.time;
             if (prev && inSc < fade) {
                 if (drawLayer(prev, 1.0, sceneIndex - 1)) {
-                    // Smoothstep cubic interpolation for fade
                     const x = Math.max(0, Math.min(1, inSc / fade));
-                    const alpha = x * x * (3 - 2 * x);
+                    const alpha = x * x * (3 - 2 * x); // Smoothstep
                     drawLayer(cur, alpha, sceneIndex);
                     drawn = true;
                 }
@@ -163,7 +189,6 @@ export class VisualizerEngine {
             if (!drawn) drawn = drawLayer(cur, 1.0, sceneIndex);
         }
 
-        // Fallback to previous usage if current fails to draw
         if (!drawn) {
             for (let i = sceneIndex - 1; i >= 0; i--) {
                 if (drawLayer(scenes[i], 1.0, i)) { drawn = true; break; }
@@ -172,19 +197,21 @@ export class VisualizerEngine {
     }
 
     private drawParticles(ctx: CanvasRenderingContext2D, dw: number, dh: number, bassScale: number, deltaTime: number) {
+        if (!this.particleSprite) return;
+
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
+        // Batch draw - no state changes inside loop
 
         for (let i = 0; i < this.particleCount; i++) {
             const o = i * this.particleStride;
 
             // Physics
-            const vy = this.particles[o + 3] * bassScale; // Bass accelerates upward movement
+            const vy = this.particles[o + 3] * bassScale;
             this.particles[o + 1] += vy * deltaTime;
-            this.particles[o + 0] += this.particles[o + 2] * deltaTime; // drift
-            this.particles[o + 6] += deltaTime * 2; // phase animation
+            this.particles[o + 0] += this.particles[o + 2] * deltaTime;
+            this.particles[o + 6] += deltaTime * 2;
 
-            // Reset if out of bounds
             if (this.particles[o + 1] < -20) {
                 this.resetParticle(i, dw, dh, false);
             }
@@ -193,21 +220,21 @@ export class VisualizerEngine {
             const y = this.particles[o + 1];
             const sizeBase = this.particles[o + 4];
 
-            // Pulse size with bass
-            const size = sizeBase * (0.8 + bassScale * 0.4);
-            const alphaBase = this.particles[o + 5];
+            const size = sizeBase * (30 + bassScale * 10); // Scaled for sprite (previously radius in px, now destination size)
+            // Sprite is 32x32. If we want a 5px radius dot (10px diameter), we draw at 10x10.
+            // Old val was radius ~3px * scale. So diameter ~6px. 
+            // Let's make them slightly larger and softer now.  "sizeBase" is 0.5-3.0.
+            // Target diameter: 4px to 24px
 
-            // Twinkle
+            const renderSize = sizeBase * 6 * (0.8 + bassScale * 0.4);
+
+            const alphaBase = this.particles[o + 5];
             const twinkle = Math.sin(this.particles[o + 6]) * 0.3 + 0.7;
             const alpha = alphaBase * twinkle;
 
-            // Depth of field simulation: larger particles are blurrier (out of focus close) or sharper?
-            // Let's make larger particles brighter (bokeh)
-            ctx.fillStyle = `rgba(255, 230, 150, ${alpha})`;
-
-            ctx.beginPath();
-            ctx.arc(x, y, size, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.globalAlpha = alpha;
+            // Draw image is much faster than arc+fill
+            ctx.drawImage(this.particleSprite, x - renderSize / 2, y - renderSize / 2, renderSize, renderSize);
         }
         ctx.restore();
     }
@@ -215,16 +242,20 @@ export class VisualizerEngine {
     private drawSpectrum(ctx: CanvasRenderingContext2D, state: VisualizerState) {
         if (!state.audioData) return;
         const { width: dw, height: dh, audioData: data } = state;
-        const count = 64; // Fewer bars, wider
+        const count = 64;
         const step = Math.floor(data.length / count);
         const bw = dw / count;
         const gap = 2;
 
         ctx.save();
         ctx.fillStyle = `rgba(255, 255, 255, 0.15)`;
+        // Shadows are expensive, use sparingly. 
+        // A single shadow setting for the whole batch is okay.
         ctx.shadowColor = 'rgba(255, 255, 255, 0.2)';
         ctx.shadowBlur = 10;
 
+        // Optimization: Path batching? Rects are fast enough usually.
+        ctx.beginPath();
         for (let i = 0; i < count; i++) {
             let v = 0;
             for (let j = 0; j < step; j++) {
@@ -232,27 +263,23 @@ export class VisualizerEngine {
             }
             v /= step;
 
-            // Cubic easing for volume
             const intensity = Math.pow(v / 255, 2.0);
             const bh = intensity * (dh * 0.25);
 
             if (bh > 2) {
-                // Rounded tops
                 const x = i * bw + gap / 2;
                 const y = dh - bh;
                 const w = bw - gap;
-
-                ctx.fillRect(x, y, w, bh);
+                ctx.rect(x, y, w, bh);
             }
         }
+        ctx.fill(); // Single fill call for all bars
         ctx.restore();
     }
 
     private drawLyrics(ctx: CanvasRenderingContext2D, state: VisualizerState) {
         const { width: dw, height: dh, currentTime: t, lyrics, bassScale } = state;
 
-        // Find current lyric index with a bit of "look ahead" logic if needed, 
-        // but standard time window is usually fine.
         const lyrIdx = lyrics.findIndex((l, i, arr) => {
             const nx = arr[i + 1];
             return t >= l.time && (!nx || t < nx.time);
@@ -261,101 +288,92 @@ export class VisualizerEngine {
         if (lyrIdx < 0) return;
 
         const centerY = dh / 2;
-        // Responsive font sizing
         const baseSize = Math.min(dw * 0.08, 72);
         const lineHeight = baseSize * 1.3;
 
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-
         const maxTextWidth = dw * 0.85;
 
-        // Render window: active line + neighbors
+        // Pre-calculate gradient if possible? 
+        // Gradient depends on text block height which changes. Hard to cache globally, but cheap enough to create per frame for 1 active line.
+
         for (let i = lyrIdx - 2; i <= lyrIdx + 2; i++) {
             if (i < 0 || i >= lyrics.length) continue;
 
             const line = lyrics[i];
             const offset = i - lyrIdx;
-
-            // Layout preparation
             const isCurrent = i === lyrIdx;
 
-            // Calculate smooth vertical offset
             let y = centerY + (offset * lineHeight * 1.8);
 
-            // Floating animation for active line
             if (isCurrent) {
                 const floatOffset = Math.sin(t * 3.0) * (baseSize * 0.05);
                 y += floatOffset;
             }
 
+            // Optimization: check if off-screen (implied by loop range, but robust check is good)
+            if (y < -100 || y > dh + 100) continue;
+
             ctx.save();
             ctx.translate(dw / 2, y);
 
             if (isCurrent) {
-                // --- ACTIVE LINE RENDERING ---
-
-                // Beat scale impulse
                 const beatScale = 1.0 + Math.max(0, bassScale - 1.0) * 0.15;
                 ctx.scale(beatScale, beatScale);
 
-                // Config
                 const fontSize = baseSize;
                 const font = `900 ${fontSize}px "Inter Tight", "Inter", sans-serif`;
                 ctx.font = font;
 
-                // Get Wrapped Text
                 const wrapped = this.getWrappedText(ctx, line.text, maxTextWidth, font);
                 const totalHeight = wrapped.lines.length * lineHeight;
                 const topY = -(totalHeight / 2) + (lineHeight / 2);
 
-                // 1. Drop Shadows for depth
-                // Ambient shadow
+                // Shadows - Expensive but needed for "World Class" look.
                 ctx.shadowColor = 'rgba(0,0,0,0.5)';
                 ctx.shadowBlur = 10;
-                ctx.shadowOffsetX = 0;
                 ctx.shadowOffsetY = 4;
 
-                // 2. Stroke (Backing)
                 ctx.lineWidth = 8;
                 ctx.strokeStyle = 'rgba(0,0,0, 0.8)';
                 ctx.lineJoin = 'round';
                 ctx.miterLimit = 2;
 
+                // Batch strokes
                 wrapped.lines.forEach((l, idx) => {
                     const ly = topY + (idx * lineHeight);
                     ctx.strokeText(l.text, 0, ly);
                 });
 
-                // Reset shadows for gradient fill to avoid messy blur
-                ctx.shadowColor = 'rgba(255, 180, 50, 0.4)'; // Glow
+                ctx.shadowColor = 'rgba(255, 180, 50, 0.4)';
                 ctx.shadowBlur = 30 * bassScale;
                 ctx.shadowOffsetY = 0;
 
-                // 3. Luxurious Gradient Fill
-                // Create gradient relative to the text block
                 const gradient = ctx.createLinearGradient(-maxTextWidth / 2, topY - lineHeight, maxTextWidth / 2, topY + totalHeight + lineHeight);
-                // Angular/Linear combo effect simulation
-                gradient.addColorStop(0.0, '#FFEFBA'); // Pale Gold
-                gradient.addColorStop(0.2, '#FFFFFF'); // Shinier White
-                gradient.addColorStop(0.4, '#FDC830'); // Gold
-                gradient.addColorStop(0.6, '#F37335'); // Orange/Copper
-                gradient.addColorStop(0.8, '#FDC830'); // Gold return
+                gradient.addColorStop(0.0, '#FFEFBA');
+                gradient.addColorStop(0.2, '#FFFFFF');
+                gradient.addColorStop(0.4, '#FDC830');
+                gradient.addColorStop(0.6, '#F37335');
+                gradient.addColorStop(0.8, '#FDC830');
                 gradient.addColorStop(1.0, '#FFF5C3');
 
                 ctx.fillStyle = gradient;
 
-                // Draw Fill
                 wrapped.lines.forEach((l, idx) => {
                     const ly = topY + (idx * lineHeight);
                     ctx.fillText(l.text, 0, ly);
                 });
 
             } else {
-                // --- INACTIVE LINE RENDERING ---
                 const dist = Math.abs(offset);
                 const opacity = Math.max(0, 0.4 - (dist * 0.15));
-                const blur = dist * 2;
+
+                // Skip if invisible
+                if (opacity < 0.05) {
+                    ctx.restore();
+                    continue;
+                }
 
                 const fontSize = baseSize * 0.6;
                 const font = `700 ${fontSize}px "Inter", sans-serif`;
@@ -367,8 +385,6 @@ export class VisualizerEngine {
                 const topY = -(totalHeight / 2) + (smallLH / 2);
 
                 ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`;
-                // Render shadow only, or filtered? 
-                // Context filter is expensive, simplify to transparent text
 
                 wrapped.lines.forEach((l, idx) => {
                     const ly = topY + (idx * smallLH);
@@ -381,20 +397,19 @@ export class VisualizerEngine {
     }
 
     private getWrappedText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, font: string): CachedTextLayout {
-        // Cache key includes font to handle scale changes
         const key = `${text}-${maxWidth}-${font}`;
+        if (this.textCache.has(key)) return this.textCache.get(key)!;
 
-        if (this.textCache.has(key)) {
-            return this.textCache.get(key)!;
-        }
-
+        // Optimization: Approximate check before measure? No, simpler to just measure.
         const words = text.split(' ');
         const lines: WrappedLine[] = [];
         let currentLine = words[0];
 
+        // Optimization: Use Context2D measureText directly
         for (let i = 1; i < words.length; i++) {
             const word = words[i];
             const testLine = currentLine + " " + word;
+            // Note: ctx.font must be set (it is in calling function)
             const metrics = ctx.measureText(testLine);
             if (metrics.width < maxWidth) {
                 currentLine = testLine;
@@ -406,10 +421,7 @@ export class VisualizerEngine {
         lines.push({ text: currentLine, width: ctx.measureText(currentLine).width });
 
         const result = { width: maxWidth, lines, font };
-        // Simple cache size management
-        if (this.textCache.size > 100) {
-            this.textCache.clear();
-        }
+        if (this.textCache.size > 100) this.textCache.clear();
         this.textCache.set(key, result);
         return result;
     }
@@ -418,9 +430,7 @@ export class VisualizerEngine {
         const { width: dw, height: dh, currentTime: t, watermarkText: wmText } = state;
         if (!wmText) return;
 
-        // Cycle every 15 seconds
         const wmCycle = t % 15;
-        // Fade in/out logic
         let alpha = 0;
         if (wmCycle < 1) alpha = wmCycle;
         else if (wmCycle < 6) alpha = 1;
@@ -429,13 +439,12 @@ export class VisualizerEngine {
         if (alpha <= 0) return;
 
         ctx.save();
-        ctx.globalAlpha = alpha * 0.7; // subtle
+        ctx.globalAlpha = alpha * 0.7;
         ctx.font = '800 20px "Inter", sans-serif';
         ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
         ctx.shadowColor = "rgba(0,0,0,0.5)";
         ctx.shadowBlur = 4;
 
-        // Position bottom right
         ctx.textAlign = "right";
         ctx.textBaseline = "bottom";
         ctx.fillText(wmText, dw - 30, dh - 30);
