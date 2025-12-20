@@ -58,7 +58,7 @@ export const ProjectProvider: React.FC<{ children: ReactNode }> = ({ children })
     // Config
     const [selectedStyle, setSelectedStyle] = useState<string>("Cinematic");
     const [selectedGenre, setSelectedGenre] = useState<string>("Pop");
-    const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16'>('16:9');
+    const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16'>('9:16');
     const [hasApiKey, setHasApiKey] = useState(false);
 
     // Playback
