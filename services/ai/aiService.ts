@@ -24,7 +24,7 @@ export const aiService = {
         genre: string,
         aspectRatio?: string
     ) => {
-        const data = await api.post<{ scenes: any[], lrc?: string }>('/generate-storyboard', {
+        const data = await api.post<{ scenes: any[], lrc?: string, concept?: any }>('/generate-storyboard', {
             audioUrl,
             audioBase64,
             mimeType,

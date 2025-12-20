@@ -4,7 +4,6 @@ import { falService } from './falService.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../lib/logger.js';
 import { InMemoryQueue } from '../lib/QueueService.js';
-import { deepgramService } from './deepgramService.js';
 
 class AiService {
     private openrouter: OpenRouter;
@@ -59,14 +58,68 @@ class AiService {
         this.lrcQueue = new InMemoryQueue(async (task) => {
             const { audioBase64, audioUrl, mimeType } = task.data;
             try {
-                const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
-                if (!data) throw AppError.badRequest("Audio data is required");
-                const result = await deepgramService.transcribeToLrc(data, mimeType || 'audio/mp3');
+                const result = await this.generateLrcInternal(audioBase64, audioUrl, mimeType);
                 task.resolve(result);
             } catch (error) {
                 task.reject(error);
             }
         }, { concurrency: 3 });
+    }
+
+    private async generateLrcInternal(audioBase64: string | null, audioUrl: string | null, mimeType: string): Promise<string> {
+        const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
+        if (!data) throw AppError.badRequest("Audio data is required");
+
+        const cleanBase64 = data.includes(',') ? data.split(',')[1] : data;
+        const audioFormat = mimeType?.split('/')[1] === 'mpeg' ? 'mp3' : (mimeType?.split('/')[1] || 'mp3');
+
+        try {
+            const stream = await this.openrouter.chat.send({
+                model: "google/gemini-3-flash-preview",
+                messages: [
+                    {
+                        role: "user",
+                        content: [
+                            {
+                                type: "text",
+                                text: `
+                                TASK: Generate a highly accurate LRC (Lyric) file for the provided audio.
+                                
+                                DIRECTIVES:
+                                1. FORMAT: Use standard LRC format: [mm:ss.xx] Lyric text.
+                                2. TIMING: Every line must have a precise timestamp. Ensure the timing is synchronized perfectly with the vocals.
+                                3. DETAIL: Include all lyrics, backing vocals (in parentheses), and instrumental sections (labeled as [Instrumental]).
+                                4. STRUCTURE: Break lines logically based on phrasing and musical rhythm.
+                                5. QUALITY: This must be a professional-grade transcript. Avoid phonetic errors.
+                                
+                                OUTPUT: Return ONLY the LRC content. No preamble, no conversational text.
+                                `
+                            },
+                            {
+                                type: "input_audio",
+                                inputAudio: {
+                                    data: cleanBase64,
+                                    format: audioFormat as any
+                                }
+                            }
+                        ]
+                    }
+                ],
+                stream: true
+            });
+
+            let fullContent = "";
+            for await (const chunk of stream) {
+                const content = chunk.choices[0]?.delta?.content;
+                if (content) fullContent += content;
+            }
+
+            // Cleanup potential markdown blocks if AI includes them
+            return fullContent.replace(/```lrc/g, '').replace(/```/g, '').trim();
+        } catch (error: any) {
+            logger.error("OpenRouter LRC generation failed", { error });
+            throw AppError.internal("Failed to generate lyrics transcript");
+        }
     }
 
     private async fetchAudioAsBase64(url: string): Promise<string> {
@@ -116,15 +169,13 @@ class AiService {
         const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
         if (!data) throw AppError.badRequest("Audio is required");
 
-        const styleConfig = STYLE_CINEMATOGRAPHY[style] || STYLE_CINEMATOGRAPHY["Cinematic"];
-
         // 1. Transcribe to LRC for timing
         let lrcContent = "";
         try {
-            lrcContent = await deepgramService.transcribeToLrc(data, mimeType || 'audio/mp3');
+            lrcContent = await this.generateLrcInternal(audioBase64, audioUrl, mimeType);
         } catch (error: any) {
-            logger.error("Failed to transcribe audio to LRC for storyboard", { error });
-            // Fallback: we still want to try generating storyboard even if Deepgram fails
+            logger.error("Failed to generate LRC for storyboard", { error });
+            // Fallback: we still want to try generating storyboard even if LRC fails
             lrcContent = "[00:00.00] (Instrumental or transcription failed)";
         }
 
@@ -134,9 +185,22 @@ class AiService {
             const cleanBase64 = data.includes(',') ? data.split(',')[1] : data;
             const audioFormat = mimeType?.split('/')[1] === 'mpeg' ? 'mp3' : (mimeType?.split('/')[1] || 'mp3');
 
+            // Robust style matching
+            const styleKey = Object.keys(STYLE_CINEMATOGRAPHY).find(
+                k => k.toLowerCase() === style.toLowerCase()
+            ) || "Cinematic";
+            const styleConfig = STYLE_CINEMATOGRAPHY[styleKey];
+
             const prompt = `
             SYSTEM ROLE:
-            You are a World-Class Auteur, Cinematographer, and Visual Artist. Your specialty is creating "Living Poetry"—visuals that transcend the source material to reveal the underlying soul and subtext of the music.
+            You are a World-Class Auteur, Cinematographer, and Visual Artist. 
+            
+            CORE AESTHETIC DIRECTIVE:
+            Your entire visual strategy MUST be grounded in the following style:
+            STYLE: ${styleKey}
+            DESCRIPTION: ${styleConfig}
+            
+            Your specialty is creating "Living Poetry"—visuals that transcend the source material to reveal the underlying soul and subtext of the music while strictly adhering to the ${styleKey} aesthetic.
 
             CONTEXT:
             LYRICS/TIMING (LRC):
@@ -144,22 +208,25 @@ class AiService {
 
             DIRECTOR'S WORKFLOW:
             Phase 1: The Visual Language (Vibe Check)
-            Analyze the audio and lyrics for its "Sacred Aesthetic". Define:
+            Analyze the audio and lyrics through the lens of the ${styleKey} aesthetic. Define:
             - THE VISUAL ANCHOR: A single recurring motif or symbol that ties the entire video together (e.g., "Fluorescent rain in a neon desert", "Floating marble statues in a void of liquid gold").
-            - MASTER PALETTE: A curated set of 3 primary colors that create a specific psychological atmosphere.
-            - TEXTURE & GRAIN: Define the physical feel—tactile film grain, anamorphic flares, soft bokeh, or sharp organic textures (rust, silk, skin).
+            - MASTER PALETTE: A curated set of 3 primary colors that create a specific psychological atmosphere consistent with ${styleKey}.
+            - TEXTURE & GRAIN: Define the physical feel—${styleConfig}.
 
             Phase 2: High-Density Storyboarding (The Visual Beat)
             Create a storyboard using the provided LRC timestamps.
             PACING & DENSITY:
-            - RAPID EVOLUTION: Change scenes frequently (every 3-6 seconds) to maintain momentum.
-            - MUSICAL SYNC: Use lyrics as triggers for visual shifts.
+            - **MINIMUM SCENE COUNT: Generate at least 25-45 unique scenes.**
+            - **RAPID EVOLUTION**: Change scenes frequently (every 3-6 seconds).
+            - **INTERPOLATION**: If lyrics are sparse, you MUST create atmospheric scenes between lyric lines to maintain the rhythm.
+            - MUSICAL SYNC: Use lyrics as primary triggers, but don't limit scenes to only lyric timestamps.
             - VARIETY: Alternate between "Micro-Intimacy" (close-ups) and "Grand Scale" (wide, atmospheric vistas).
 
             SCENE DIRECTIVES:
             1. POETIC METAPHOR: Instead of literal interpretations, use visual symbols. If lyrics say "flying high", show "a feather made of burning light drifting through a thunderhead".
             2. TECHNICAL PHOTOGRAPHY: For every 'prompt', include specific camera directives: [Close-up, Wide, Anamorphic, Shallow Depth of Field, Low-Angle, Volumetric Lighting].
             3. LIFE & MOTION: Describe environmental reactivity (floating embers, drifting snow, shifting shadows) to ensure the images don't feel static.
+            4. STYLE CONSISTENCY: Every scene prompt MUST reinforce the ${styleKey} style. Do not deviate.
 
             Phase 3: Final Output JSON Structure
             {
@@ -167,13 +234,14 @@ class AiService {
                  "emotionalCore": "string (the deep subtext and mood)",
                  "visualMetaphor": "string (the recurring anchor motif)",
                  "palette": ["#hex", "#hex", "#hex"],
-                 "setting": "string (the specific atmospheric world)"
+                 "setting": "string (the specific atmospheric world)",
+                 "appliedStyle": "${styleKey}"
                },
                "scenes": [
                  {
                    "time": number (seconds from [mm:ss.xx]), 
                    "description": "Narrative beat. What is happening emotionally?",
-                   "prompt": "HIGH-END CINEMATIC PROMPT. Start with a camera directive (e.g., 'Medium-shot of...'). Include lighting details (e.g., 'rim-lit by dying sun'), texture (e.g., 'hyper-tactile silk'), and the style: ${styleConfig}. Focus on SOUL and DRAMA.",
+                   "prompt": "HIGH-END CINEMATIC PROMPT. Start with a camera directive (e.g., 'Medium-shot of...'). Include lighting details, texture, and explicitly incorporate the ${styleKey} aesthetic: ${styleConfig}. Focus on SOUL and DRAMA.",
                    "intensity": number (0.0 - 1.0),
                    "motion": "string (drift, breathing, jitter, dolly-in, orbit, static)"
                  }
@@ -181,11 +249,11 @@ class AiService {
             }
 
             CRITICAL DIRECTIVE:
-            Reject the generic. Seek the strange, the beautiful, and the profoundly human. Every prompt must be a masterpiece of visual description. Use timestamps from the LRC content.
+            **NEVER generate fewer than 25 scenes.** Reject the generic. Seek the strange, the beautiful, and the profoundly human. Every prompt must be a masterpiece of visual description. Use timestamps derived from or inspired by the LRC content.
             `;
 
             const stream = await this.openrouter.chat.send({
-                model: "google/gemini-3-flash-preview",
+                model: "google/gemini-3-pro-preview",
                 messages: [
                     {
                         role: "user",
