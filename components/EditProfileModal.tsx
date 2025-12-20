@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Camera, Save, Loader2 } from 'lucide-react';
 import { User } from '../types';
 import { updateUserProfile, isUsernameAvailable } from '../services/data/dataService';
+import { getCDNUrl } from '../utils/cdnUtils';
 
 interface EditProfileModalProps {
     isOpen: boolean;
@@ -135,7 +136,11 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onClose, us
                             <div className="w-24 h-24 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 p-1">
                                 <div className="w-full h-full rounded-full bg-slate-950 overflow-hidden ring-4 ring-slate-900">
                                     {avatarUrl ? (
-                                        <img src={avatarUrl} alt="Preview" className="w-full h-full object-cover" />
+                                        <img
+                                            src={getCDNUrl(avatarUrl, { width: 200, height: 200, quality: 90 })}
+                                            alt="Preview"
+                                            className="w-full h-full object-cover"
+                                        />
                                     ) : (
                                         <div className="w-full h-full flex items-center justify-center bg-slate-800">
                                             <Camera className="w-8 h-8 text-slate-500" />

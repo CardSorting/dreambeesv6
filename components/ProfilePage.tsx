@@ -8,6 +8,8 @@ import { useProfileData } from '../hooks/useProfileData';
 import SubscriptionManagement from './SubscriptionManagement';
 import EditProfileModal from './EditProfileModal';
 
+import { getCDNUrl } from '../utils/cdnUtils';
+
 interface ProfilePageProps {
     userId: string;
     onBack: () => void;
@@ -19,7 +21,9 @@ const VideoCard: React.FC<{
     onClick: (video: KaraokeVideo) => void;
     showBookmarkIcon?: boolean;
 }> = ({ video, onClick, showBookmarkIcon }) => {
-    const thumbnail = video.thumbnailUrl || video.scenes.find(s => s.imageUrl)?.imageUrl;
+    // Get the thumbnail safely and transform via CDN
+    const rawThumbnail = video.thumbnailUrl || video.scenes.find(s => s.imageUrl)?.imageUrl;
+    const thumbnail = rawThumbnail ? getCDNUrl(rawThumbnail, { width: 400, quality: 80 }) : null;
     const [isHovered, setIsHovered] = useState(false);
 
     return (
@@ -165,7 +169,11 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, onVideoClick 
                         <div className="w-32 h-32 md:w-40 md:h-40 rounded-[2.5rem] bg-slate-900 p-1.5 shadow-2xl overflow-hidden group">
                             <div className="w-full h-full rounded-[2.2rem] overflow-hidden bg-slate-800">
                                 {user.avatarUrl ? (
-                                    <img src={user.avatarUrl} alt="" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                                    <img
+                                        src={getCDNUrl(user.avatarUrl, { width: 300, height: 300, quality: 90 })}
+                                        alt=""
+                                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                                    />
                                 ) : (
                                     <div className="w-full h-full flex items-center justify-center">
                                         <UserIcon className="w-12 h-12 text-slate-600" />

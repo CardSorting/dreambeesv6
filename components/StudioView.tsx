@@ -4,6 +4,7 @@ import { useProject } from '../contexts/ProjectContext';
 import VisualizerCanvas, { VisualizerHandle } from './VisualizerCanvas';
 import { Scene, LyricLine } from '../types';
 import { formatTime } from '../utils/lrcParser';
+import { getCDNUrl } from '../utils/cdnUtils';
 
 interface StudioViewProps {
     audioRef: React.RefObject<HTMLAudioElement>;
@@ -81,7 +82,11 @@ const StudioView: React.FC<StudioViewProps> = ({
                         >
                             <div className="aspect-video bg-slate-950 relative">
                                 {scene.imageUrl ? (
-                                    <img src={scene.imageUrl} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
+                                    <img
+                                        src={getCDNUrl(scene.imageUrl, { width: 320, quality: 70 })}
+                                        className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
+                                        alt={scene.description}
+                                    />
                                 ) : (
                                     <div className="w-full h-full flex flex-col items-center justify-center text-slate-700 bg-slate-900/50">
                                         {scene.status === 'generating' ? (
