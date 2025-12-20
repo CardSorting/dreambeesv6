@@ -38,6 +38,15 @@ const AppContent: React.FC = () => {
     const [currentView, setCurrentView] = useState<AppView | 'user_feed'>('feed');
     const [profileUserId, setProfileUserId] = useState<string | null>(null);
 
+    // DEBUG LOGGING
+    useEffect(() => {
+        console.log('[AppContent] Auth State Changed:', { authLoading, userUid: user?.uid });
+    }, [authLoading, user]);
+
+    useEffect(() => {
+        console.log('[AppContent] View State Changed:', { currentView, profileUserId });
+    }, [currentView, profileUserId]);
+
     // For user profiles or static lists
     const [staticVideos, setStaticVideos] = useState<KaraokeVideo[]>([]);
     const [initialVideoId, setInitialVideoId] = useState<string | null>(null);
