@@ -1,6 +1,4 @@
 const CACHE_NAME = 'dreambees-media-cache-v1';
-const PROXY_ENDPOINT = '/api/v1/media/image-proxy';
-
 self.addEventListener('install', (event) => {
     self.skipWaiting();
 });
@@ -10,12 +8,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-    const url = new URL(event.request.url);
-
-    // Only intercept requests to our image proxy
-    if (url.pathname.includes(PROXY_ENDPOINT)) {
-        event.respondWith(handleImageRequest(event.request));
-    }
+    // Service Worker currently just claims clients and skips waiting.
+    // Caching/Proxy logic for legacy B2 has been removed.
+    // Future caching strategies can be added here.
 });
 
 async function handleImageRequest(request) {

@@ -2,7 +2,7 @@
 # Robust Fallover Strategy & Refactoring Report
 
 ## Overview
-We have implemented a robust, centralized fallover strategy for all media uploads (Video and generic Files/Images). This ensures that if the primary upload to Cloud Storage (Backblaze) fails, the data is preserved locally in IndexedDB and automatically retried when possible.
+We have implemented a robust, centralized fallover strategy for all media uploads (Video and generic Files/Images). This ensures that if the primary upload to Cloud Storage (Firebase Storage) fails, the data is preserved locally in IndexedDB and automatically retried when possible.
 
 ## Architecture: Centralized Resilience
 
