@@ -1,7 +1,9 @@
 import React, { useEffect } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { KaraokeVideo } from '../types';
 import VideoCard from './VideoCard';
 import VideoSkeleton from './VideoSkeleton';
+import ErrorBoundary from './ErrorBoundary';
 import { useIntersectionObserver } from '../hooks/useIntersectionObserver';
 
 interface FeedProps {
@@ -147,16 +149,25 @@ const Feed: React.FC<FeedProps> = ({
                             data-index={index}
                             className="w-full h-full snap-start snap-always [scroll-snap-stop:always] relative"
                         >
-                            {shouldRender ? (
-                                <VideoCard
-                                    video={video}
-                                    isActive={index === activeIndex}
-                                    onUserClick={onUserClick}
-                                    onAuthRequired={onAuthRequired}
-                                />
-                            ) : (
-                                <VideoSkeleton />
-                            )}
+                            <ErrorBoundary fallback={
+                                <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 p-8 text-center space-y-4">
+                                    <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center">
+                                        <AlertCircle className="w-8 h-8 text-white/40" />
+                                    </div>
+                                    <p className="text-white/60 text-xs font-black tracking-widest uppercase">Video Unavailable</p>
+                                </div>
+                            }>
+                                {shouldRender ? (
+                                    <VideoCard
+                                        video={video}
+                                        isActive={index === activeIndex}
+                                        onUserClick={onUserClick}
+                                        onAuthRequired={onAuthRequired}
+                                    />
+                                ) : (
+                                    <VideoSkeleton />
+                                )}
+                            </ErrorBoundary>
                         </div>
                     );
                 })}

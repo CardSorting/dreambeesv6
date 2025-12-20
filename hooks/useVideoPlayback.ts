@@ -12,6 +12,20 @@ export const useVideoPlayback = (
     const [error, setError] = useState<string | null>(null);
     const [isStalled, setIsStalled] = useState(false);
 
+    // Safeguards for async operations and loops
+    const isMounted = useRef(false);
+    const activeRef = useRef(isActive);
+
+    useEffect(() => {
+        isMounted.current = true;
+        return () => { isMounted.current = false; };
+    }, []);
+
+    useEffect(() => {
+        activeRef.current = isActive;
+    }, [isActive]);
+
+
     // Initial load handling
     useEffect(() => {
         const audio = audioRef.current;
@@ -25,9 +39,6 @@ export const useVideoPlayback = (
         if (Number.isFinite(audio.duration)) {
             setDuration(audio.duration);
         }
-
-        // We do NOT call audio.load() here automatically if the src is controlled by React
-        // React updates the src attribute, which triggers a load.
     }, [video.id]);
 
 
@@ -37,55 +48,94 @@ export const useVideoPlayback = (
         if (!audio) return;
 
         if (isActive) {
+            // Safety: attempt play
             const playPromise = audio.play();
             if (playPromise !== undefined) {
-                playPromise.catch((err) => {
-                    console.warn(`Autoplay prevented for ${video.id}:`, err);
-                    setIsPlaying(false);
-                    if (err.name === 'NotAllowedError') {
-                        setError('Tap to play');
-                    }
-                });
+                playPromise
+                    .then(() => {
+                        // If we became inactive while waiting for play to start, pause immediately
+                        if (!activeRef.current) {
+                            audio.pause();
+                        } else {
+                            if (isMounted.current) setIsPlaying(true);
+                        }
+                    })
+                    .catch((err) => {
+                        // AbortError is expected if we pause while loading or rapidly scroll
+                        if (err.name === 'AbortError') return;
+
+                        console.warn(`Autoplay prevented for ${video.id}:`, err);
+                        if (isMounted.current) {
+                            setIsPlaying(false);
+                            if (err.name === 'NotAllowedError') {
+                                setError('Tap to play');
+                            }
+                        }
+                    });
             }
         } else {
+            // Force pause if inactive
             audio.pause();
-            setIsPlaying(false);
+            if (isMounted.current) setIsPlaying(false);
         }
     }, [isActive, video.id]);
 
 
     // Event Listeners - Bind once per audio element reference
+    // We remove isActive from dependency array and use activeRef to avoid re-binding listeners constantly
     useEffect(() => {
         const audio = audioRef.current;
         if (!audio) return;
 
         const handleTimeUpdate = () => {
-            // Optimization: only update state if difference is significant to reduce renders?
-            // For lyrics, we kind of need frequent updates.
-            // But we can check if it actually changed? audio.currentTime changes constantly.
-            setCurrentTime(audio.currentTime);
-            if (isStalled) setIsStalled(false);
-        };
-
-        const handleDurationChange = () => setDuration(audio.duration);
-        const handleWaiting = () => setIsStalled(true);
-        const handlePlaying = () => {
-            setIsStalled(false);
-            setIsPlaying(true);
-            setError(null);
-        };
-        const handlePause = () => setIsPlaying(false);
-        const handleEnded = () => {
-            setIsPlaying(false);
-            if (isActive) {
-                audio.currentTime = 0;
-                audio.play().catch(() => { });
+            if (isMounted.current) {
+                setCurrentTime(audio.currentTime);
+                if (isStalled) setIsStalled(false);
             }
         };
+
+        const handleDurationChange = () => {
+            if (isMounted.current) setDuration(audio.duration);
+        };
+
+        const handleWaiting = () => {
+            if (isMounted.current) setIsStalled(true);
+        };
+
+        const handlePlaying = () => {
+            if (isMounted.current) {
+                setIsStalled(false);
+                setIsPlaying(true);
+                setError(null);
+            }
+        };
+
+        const handlePause = () => {
+            if (isMounted.current) setIsPlaying(false);
+        };
+
+        const handleEnded = () => {
+            if (isMounted.current) setIsPlaying(false);
+
+            // Check ref to see if we should still be playing
+            if (activeRef.current) {
+                audio.currentTime = 0;
+                // Small timeout to prevent immediate recursion stack overflow if something is broken
+                setTimeout(() => {
+                    if (activeRef.current && isMounted.current) {
+                        const p = audio.play();
+                        if (p !== undefined) p.catch(() => { });
+                    }
+                }, 100);
+            }
+        };
+
         const handleError = (e: Event) => {
             console.error("Audio Error:", e);
-            setIsPlaying(false);
-            setError('Error loading audio');
+            if (isMounted.current) {
+                setIsPlaying(false);
+                setError('Error loading audio');
+            }
         };
 
         audio.addEventListener('timeupdate', handleTimeUpdate);
@@ -105,7 +155,7 @@ export const useVideoPlayback = (
             audio.removeEventListener('ended', handleEnded);
             audio.removeEventListener('error', handleError);
         };
-    }, [audioRef.current, isActive]); // Only re-bind if the actual element changes or active state fundamental shifts require it
+    }, [audioRef.current]);
 
     const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 

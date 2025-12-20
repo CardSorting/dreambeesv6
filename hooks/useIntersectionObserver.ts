@@ -17,15 +17,26 @@ export const useIntersectionObserver = ({
     const containerRef = useRef<HTMLDivElement>(null);
     const observerRef = useRef<IntersectionObserver | null>(null);
 
+    const isMounted = useRef(false);
+
+    useEffect(() => {
+        isMounted.current = true;
+        return () => { isMounted.current = false; };
+    }, []);
+
     useEffect(() => {
         const container = containerRef.current;
         if (!container) return;
 
         const handleIntersect = (entries: IntersectionObserverEntry[]) => {
+            if (!isMounted.current) return;
+
             // Find the entry with the highest intersection ratio
             let maxRatio = 0;
             let targetIndex = -1;
 
+            // ... (keep existing logic)
+            // But we actually need to repeat the logic because I'm replacing the block
             entries.forEach((entry) => {
                 if (entry.isIntersecting && entry.intersectionRatio > maxRatio) {
                     const index = Number(entry.target.getAttribute('data-index'));

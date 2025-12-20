@@ -17,17 +17,31 @@ export const useVideoActions = (video: KaraokeVideo, isActive: boolean, onAuthRe
     const [hasCountedView, setHasCountedView] = useState(sessionViewCache.has(video.id));
     const [showShareToast, setShowShareToast] = useState(false);
 
+    // Safety refs
+    const isMounted = React.useRef(false);
+    const toastTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+
+    useEffect(() => {
+        isMounted.current = true;
+        return () => {
+            isMounted.current = false;
+            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        };
+    }, []);
+
     // Initial bookmark check
     useEffect(() => {
-        let mounted = true;
         const checkStatus = async () => {
             if (currentUser && isActive) {
-                const status = await isBookmarked(currentUser.uid, video.id);
-                if (mounted) setBookmarked(status);
+                try {
+                    const status = await isBookmarked(currentUser.uid, video.id);
+                    if (isMounted.current) setBookmarked(status);
+                } catch (err) {
+                    console.warn('Failed to check bookmark status', err);
+                }
             }
         };
         checkStatus();
-        return () => { mounted = false; };
     }, [currentUser, video.id, isActive]);
 
     // View counting logic with session persistence and throttle
@@ -37,9 +51,12 @@ export const useVideoActions = (video: KaraokeVideo, isActive: boolean, onAuthRe
         // Only count if active, not already counted in session, and not already counted this mount
         if (isActive && !hasCountedView && !sessionViewCache.has(video.id)) {
             timer = setTimeout(() => {
-                incrementViewCount(video.id);
-                sessionViewCache.add(video.id);
-                setHasCountedView(true);
+                // Double check mount status before side effects
+                if (isMounted.current) {
+                    incrementViewCount(video.id).catch(err => console.error("View count failed", err));
+                    sessionViewCache.add(video.id);
+                    setHasCountedView(true);
+                }
             }, 3000);
         }
 
@@ -60,10 +77,10 @@ export const useVideoActions = (video: KaraokeVideo, isActive: boolean, onAuthRe
         try {
             if (bookmarked) {
                 await removeBookmark(currentUser.uid, video.id);
-                setBookmarked(false);
+                if (isMounted.current) setBookmarked(false);
             } else {
                 await bookmarkVideo(currentUser.uid, video.id);
-                setBookmarked(true);
+                if (isMounted.current) setBookmarked(true);
             }
         } catch (error) {
             console.error("Bookmark toggle failed", error);
@@ -79,20 +96,28 @@ export const useVideoActions = (video: KaraokeVideo, isActive: boolean, onAuthRe
             url: shareUrl,
         };
 
+        const showToast = () => {
+            if (!isMounted.current) return;
+            setShowShareToast(true);
+
+            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+            toastTimerRef.current = setTimeout(() => {
+                if (isMounted.current) setShowShareToast(false);
+            }, 2000);
+        };
+
         try {
             if (navigator.share && navigator.canShare && navigator.canShare(shareData)) {
                 await navigator.share(shareData);
             } else {
                 await navigator.clipboard.writeText(shareUrl);
-                setShowShareToast(true);
-                setTimeout(() => setShowShareToast(false), 2000);
+                showToast();
             }
         } catch (err) {
             if ((err as Error).name !== 'AbortError') {
                 try {
                     await navigator.clipboard.writeText(shareUrl);
-                    setShowShareToast(true);
-                    setTimeout(() => setShowShareToast(false), 2000);
+                    showToast();
                 } catch {
                     // Fallback failed
                 }
