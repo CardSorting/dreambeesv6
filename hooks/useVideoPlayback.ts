@@ -18,7 +18,16 @@ export const useVideoPlayback = (
 
     useEffect(() => {
         isMounted.current = true;
-        return () => { isMounted.current = false; };
+        return () => {
+            isMounted.current = false;
+            // Force pause on unmount to prevent background audio
+            activeRef.current = false;
+            if (audioRef.current) {
+                audioRef.current.pause();
+                audioRef.current.removeAttribute('src'); // Detach media
+                audioRef.current.load();
+            }
+        };
     }, []);
 
     useEffect(() => {
@@ -49,30 +58,37 @@ export const useVideoPlayback = (
 
         if (isActive) {
             // Safety: attempt play
-            const playPromise = audio.play();
-            if (playPromise !== undefined) {
-                playPromise
-                    .then(() => {
-                        // If we became inactive while waiting for play to start, pause immediately
-                        if (!activeRef.current) {
-                            audio.pause();
-                        } else {
-                            if (isMounted.current) setIsPlaying(true);
-                        }
-                    })
-                    .catch((err) => {
-                        // AbortError is expected if we pause while loading or rapidly scroll
-                        if (err.name === 'AbortError') return;
+            // Small timeout to allow DOM to settle / other implementations to pause
+            const playTimeout = setTimeout(() => {
+                if (!isMounted.current || !activeRef.current) return;
 
-                        console.warn(`Autoplay prevented for ${video.id}:`, err);
-                        if (isMounted.current) {
-                            setIsPlaying(false);
-                            if (err.name === 'NotAllowedError') {
-                                setError('Tap to play');
+                const playPromise = audio.play();
+                if (playPromise !== undefined) {
+                    playPromise
+                        .then(() => {
+                            // If we became inactive while waiting for play to start, pause immediately
+                            if (!activeRef.current) {
+                                audio.pause();
+                            } else {
+                                if (isMounted.current) setIsPlaying(true);
                             }
-                        }
-                    });
-            }
+                        })
+                        .catch((err) => {
+                            // AbortError is expected if we pause while loading or rapidly scroll
+                            if (err.name === 'AbortError') return;
+
+                            console.warn(`Autoplay prevented for ${video.id}:`, err);
+                            if (isMounted.current) {
+                                setIsPlaying(false);
+                                if (err.name === 'NotAllowedError') {
+                                    setError('Tap to play');
+                                }
+                            }
+                        });
+                }
+            }, 50);
+
+            return () => clearTimeout(playTimeout);
         } else {
             // Force pause if inactive
             audio.pause();

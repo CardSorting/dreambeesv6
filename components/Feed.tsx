@@ -123,7 +123,7 @@ const Feed: React.FC<FeedProps> = ({
     }
 
     // Virtualization / Windowing logic
-    const RENDER_WINDOW = 1;
+    const RENDER_WINDOW = 2;
 
     return (
         <div className="relative h-full w-full bg-slate-950 overflow-hidden">
