@@ -77,6 +77,11 @@ export class FalService {
     }
 
     async generateImage(prompt: string, requestId?: string, aspectRatio: string = "16:9"): Promise<string> {
+        if (!process.env.FAL_KEY) {
+            logger.error("FAL_KEY is missing in backend environment variables");
+            throw new AppError("Backend configuration error: FAL_KEY missing", 500, "CONFIG_ERROR");
+        }
+
         const cacheKey = this.generateDeterministicKey(STORAGE_PATHS.CACHE, `${prompt}:${aspectRatio}`, 'png');
 
         try {
@@ -117,6 +122,9 @@ export class FalService {
                     buffer = Buffer.from(base64Data, 'base64');
                 } else {
                     const response = await fetch(dataUrl);
+                    if (!response.ok) {
+                        throw new Error(`Failed to fetch generated image from Fal: ${response.statusText}`);
+                    }
                     buffer = Buffer.from(await response.arrayBuffer());
                 }
 
@@ -133,8 +141,18 @@ export class FalService {
             }
 
         } catch (error: any) {
-            logger.error("Fal AI generation failed", { requestId, error });
-            throw new AppError("Image generation failed", 500, "IMAGE_GEN_FAILED");
+            // detailed logging for debugging
+            logger.error("Fal AI generation failed", {
+                requestId,
+                error: error,
+                data: {
+                    details: error.body || error.response
+                }
+            });
+
+            // Re-throw as AppError to preserve status codes if it's already one, otherwise wrap
+            if (error instanceof AppError) throw error;
+            throw new AppError(`Image generation failed: ${error.message}`, 500, "IMAGE_GEN_FAILED");
         }
     }
 }
