@@ -9,7 +9,16 @@ import { deepgramService } from './deepgramService.js';
 class AiService {
     private openrouter: OpenRouter;
     private imageQueue: InMemoryQueue<{ prompt: string; ratio: string; requestId?: string }>;
-    private isQuotaExhausted = false;
+    private storyboardQueue: InMemoryQueue<{
+        data: any;
+        resolve: (value: any) => void;
+        reject: (reason?: any) => void;
+    }>;
+    private lrcQueue: InMemoryQueue<{
+        data: any;
+        resolve: (value: any) => void;
+        reject: (reason?: any) => void;
+    }>;
 
     constructor() {
         const apiKey = process.env.OPENROUTER_API_KEY || process.env.API_KEY;
@@ -22,18 +31,42 @@ class AiService {
             apiKey: apiKey
         });
 
+        // 1. Image Generation Queue (Background - Fire & Forget)
         this.imageQueue = new InMemoryQueue(async (task) => {
-            try {
-                await this.generateImage(task.prompt, task.requestId, task.ratio);
-            } catch (error: any) {
-                if (error.statusCode === 429) {
-                    logger.warn("Stopping background queue due to quota exhaustion", { requestId: task.requestId });
-                    this.isQuotaExhausted = true;
-                    this.imageQueue.pause();
-                    this.imageQueue.clear();
-                }
-            }
+            await this.generateImage(task.prompt, task.requestId, task.ratio);
         }, { concurrency: 2 });
+
+        this.imageQueue.on('taskCompleted', (id) => {
+            logger.info("Background image pre-generation completed", { data: { taskId: id } });
+        });
+
+        this.imageQueue.on('taskFailed', (id, error) => {
+            logger.error("Background image pre-generation failed", { error, data: { taskId: id } });
+        });
+
+        // 2. Storyboard Queue (Request-Response)
+        this.storyboardQueue = new InMemoryQueue(async (task) => {
+            const { audioBase64, audioUrl, mimeType, style, genre, aspectRatio } = task.data;
+            try {
+                const result = await this.processStoryboardGeneration(audioBase64, audioUrl, mimeType, style, genre, aspectRatio);
+                task.resolve(result);
+            } catch (error) {
+                task.reject(error);
+            }
+        }, { concurrency: 2 }); // Limit concurrent rigorous AI tasks
+
+        // 3. LRC Queue (Request-Response)
+        this.lrcQueue = new InMemoryQueue(async (task) => {
+            const { audioBase64, audioUrl, mimeType } = task.data;
+            try {
+                const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
+                if (!data) throw AppError.badRequest("Audio data is required");
+                const result = await deepgramService.transcribeToLrc(data, mimeType || 'audio/mp3');
+                task.resolve(result);
+            } catch (error) {
+                task.reject(error);
+            }
+        }, { concurrency: 3 });
     }
 
     private async fetchAudioAsBase64(url: string): Promise<string> {
@@ -47,12 +80,8 @@ class AiService {
         }
     }
 
+    // Direct image call (used by queue)
     async generateImage(prompt: string, requestId?: string, aspectRatio?: string) {
-        // Fallback or explicit check for quota if needed, keeping structure similar to before
-        if (this.isQuotaExhausted) {
-            // Logic to handle quota exhaustion if relevant for the image service
-        }
-
         try {
             return await falService.generateImage(prompt, requestId, aspectRatio);
         } catch (error: any) {
@@ -60,25 +89,36 @@ class AiService {
         }
     }
 
+    // Public method - wraps queue
     async generateLrc(audioBase64: string | null, audioUrl: string | null, mimeType: string, songDuration?: number) {
-        const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
-        if (!data) throw AppError.badRequest("Audio data is required");
-
-        // Use Deepgram for LRC
-        return await deepgramService.transcribeToLrc(data, mimeType || 'audio/mp3');
+        return new Promise((resolve, reject) => {
+            this.lrcQueue.add({
+                data: { audioBase64, audioUrl, mimeType, songDuration },
+                resolve,
+                reject
+            });
+        });
     }
 
+    // Public method - wraps queue
     async generateStoryboard(audioBase64: string | null, audioUrl: string | null, mimeType: string, style: string, genre: string, aspectRatio?: string) {
-        if (this.isQuotaExhausted) {
-            // Optional logic
-        }
+        return new Promise((resolve, reject) => {
+            this.storyboardQueue.add({
+                data: { audioBase64, audioUrl, mimeType, style, genre, aspectRatio },
+                resolve,
+                reject
+            });
+        });
+    }
 
+    // Internal Worker Logic for Storyboard
+    private async processStoryboardGeneration(audioBase64: string | null, audioUrl: string | null, mimeType: string, style: string, genre: string, aspectRatio?: string) {
         const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
         if (!data) throw AppError.badRequest("Audio is required");
 
         const styleConfig = STYLE_CINEMATOGRAPHY[style] || STYLE_CINEMATOGRAPHY["Cinematic"];
 
-        // 1. Transcribe audio to text first
+        // 1. Transcribe
         let transcript = "";
         try {
             transcript = await deepgramService.transcribe(data, mimeType || 'audio/mp3');
@@ -87,7 +127,7 @@ class AiService {
             throw new AppError("Failed to transcribe audio for context.", 500);
         }
 
-        // 2. Generate Storyboard using OpenRouter (Text-based)
+        // 2. Generate Storyboard
         try {
             const prompt = `
             DIRECTOR PROMPT:
@@ -109,7 +149,6 @@ class AiService {
             The output must be a valid JSON array.
             `;
 
-            // Stream the response using @openrouter/sdk
             const stream = await this.openrouter.chat.send({
                 model: "xiaomi/mimo-v2-flash:free",
                 messages: [
@@ -130,11 +169,10 @@ class AiService {
                 }
             }
 
-            // Cleanup markdown if present
             const cleanJson = fullContent.replace(/```json/g, '').replace(/```/g, '').trim();
             const scenes = JSON.parse(cleanJson);
 
-            // World-Class Optimization: Background Pre-generation
+            // Background Pre-generation
             if (Array.isArray(scenes)) {
                 scenes.forEach((scene: any) => {
                     if (scene.prompt) {
