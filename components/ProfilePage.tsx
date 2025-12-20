@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Eye, User as UserIcon, Grid3X3, Bookmark, Crown } from 'lucide-react';
 import { KaraokeVideo } from '../types';
 import { formatViewCount } from '../services/data/dataService';
@@ -112,6 +112,11 @@ const ProfilePage: React.FC<ProfilePageProps> = ({ userId, onBack, onVideoClick 
     const { user, videos, bookmarkedVideos, loading, refreshProfile } = useProfileData(userId);
     const [activeTab, setActiveTab] = useState<'videos' | 'bookmarks' | 'subscription'>('videos');
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+
+    useEffect(() => {
+        console.log("ProfilePage mounted");
+        return () => console.log("ProfilePage unmounted");
+    }, []);
 
     if (loading) {
         return (
