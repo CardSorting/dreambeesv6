@@ -75,7 +75,7 @@ class AiService {
 
         try {
             const stream = await this.openrouter.chat.send({
-                model: "google/gemini-3-pro-preview",
+                model: "google/gemini-2.5-flash",
                 messages: [
                     {
                         role: "system",
@@ -260,10 +260,12 @@ class AiService {
             Phase 2: High-Density Storyboarding (The Visual Beat)
             Create a storyboard using the LRC timestamps.
             
-            CINEMATIC CHOREOGRAPHY:
-            - TRANSITIONS: Choose transitions based on musical energy:
+            CINEMATIC CHOREOGRAPHY & SEAMLESS FLOW:
+            - VISUAL CONTINUITY: Ensure each scene flows logically into the next. Avoid random jumps. Use the "Visual Anchor" to thread scenes together.
+            - TRANSITIONS: Choose transitions based on musical energy *and* visual linkage:
                 - High Energy/Chorus: Hard cuts, Whip-pans, Glitch-cuts.
                 - Low Energy/Verse: Slow dissolves, Match-cuts, Fade-ins.
+                - FLOW: If Scene A ends with a close-up of an eye, Scene B should start with a reflection in that eye or a similar circular motif (Match-cut).
             - LIGHTING TEMPERATURE: Every scene must have specific lighting (e.g., "Backlit silhouette", "Glow-from-below", "Dappled sunlight").
             - CAMERA MOTION: Use aggressive directives [Dolly-in, Orbit-left, Tilt-up, Handheld-jitter, Static-wide].
 
@@ -301,7 +303,7 @@ class AiService {
             `;
 
             const stream = await this.openrouter.chat.send({
-                model: "google/gemini-3-pro-preview",
+                model: "google/gemini-2.5-flash",
                 messages: [
                     {
                         role: "user",
@@ -332,8 +334,34 @@ class AiService {
                 }
             }
 
-            const cleanJson = fullContent.replace(/```json/g, '').replace(/```/g, '').trim();
-            const result = JSON.parse(cleanJson);
+            const jsonMatch = fullContent.match(/\{[\s\S]*\}/);
+
+            if (!jsonMatch) {
+                logger.error("No JSON found in response", { data: { fullContent } });
+                // Attempt to rescue partial JSON or fallback
+                if (fullContent.includes('{')) {
+                    // Try to find the first '{' and blindly hope it's the start
+                    const validStart = fullContent.indexOf('{');
+                    const possibleJson = fullContent.substring(validStart);
+                    try {
+                        // Try parsing just to check
+                        JSON.parse(possibleJson);
+                        // If success?
+                    } catch (e) {
+                        // ignore
+                    }
+                }
+                throw new Error("Invalid AI response: No JSON found");
+            }
+
+            const cleanJson = jsonMatch[0];
+            let result;
+            try {
+                result = JSON.parse(cleanJson);
+            } catch (e) {
+                logger.error("Failed to parse extracted JSON", { data: { cleanJson } });
+                throw new Error("Invalid AI response: Malformed JSON");
+            }
             const scenes = result.scenes || result; // Handle both direct array and object-wrapped
 
             // Background Pre-generation
