@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useMemo } from 'react';
 import { Play, AlertCircle } from 'lucide-react';
 import { KaraokeVideo } from '../../types';
 import { useVideoPlayback } from '../../hooks/useVideoPlayback';
@@ -56,7 +56,18 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ video, isActive }) => {
     const { currentLyric, prevLyric, nextLyric } = useLyricSync(video.lyrics || [], currentTime);
 
     // Detect if this is a full video (WebM) or just audio
-    const isVideoFile = video.audioUrl?.toLowerCase().endsWith('.webm');
+    // We need to ignore query parameters (like firebase tokens) to check the extension
+    const isVideoFile = useMemo(() => {
+        if (!video.audioUrl) return false;
+        try {
+            const urlPath = new URL(video.audioUrl).pathname.toLowerCase();
+            // Check for webm or mp4 (rendering support)
+            return urlPath.endsWith('.webm') || urlPath.endsWith('.mp4');
+        } catch (e) {
+            // Fallback for relative paths or invalid URLs
+            return video.audioUrl.toLowerCase().split('?')[0].endsWith('.webm');
+        }
+    }, [video.audioUrl]);
 
     return (
         <div className="absolute inset-0 w-full h-full bg-slate-950">
