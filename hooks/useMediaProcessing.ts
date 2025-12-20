@@ -118,7 +118,8 @@ export const useMediaProcessing = ({
 
         } catch (err: any) {
             console.error(err);
-            setErrorMsg(err.message.includes('TIMEOUT') ? "Server is busy, please try again in a few minutes." : err.message);
+            const isQuota = err.message?.includes('QUOTA_EXHAUSTED') || err.message?.includes('429');
+            setErrorMsg(isQuota ? "Daily AI limit reached. Please try again tomorrow." : (err.message.includes('TIMEOUT') ? "Server is busy, please try again in a few minutes." : err.message));
             setProcessingStatus({ upload: 'error', lyrics: 'error', storyboard: 'error' });
             trackError('processingFailed', err);
         }
@@ -162,13 +163,20 @@ export const useMediaProcessing = ({
                     return newScenes;
                 });
             } catch (err: any) {
+                const isQuota = err.message?.includes('QUOTA_EXHAUSTED') || err.message?.includes('429');
                 console.error(`Failed scene ${pendingIndex}`, err);
                 trackError('sceneGenerationFailed', { index: pendingIndex, error: err });
-                setScenes((prev: Scene[]) => {
-                    const newScenes = [...prev];
-                    newScenes[pendingIndex] = { ...sceneToProcess, status: 'error' };
-                    return newScenes;
-                });
+
+                if (isQuota) {
+                    setErrorMsg("AI Daily Limit Reached. Remaining scenes paused.");
+                    setScenes((prev: Scene[]) => prev.map(s => (s.status === 'pending' || s.status === 'generating') ? { ...s, status: 'error' as const } : s));
+                } else {
+                    setScenes((prev: Scene[]) => {
+                        const newScenes = [...prev];
+                        newScenes[pendingIndex] = { ...sceneToProcess, status: 'error' };
+                        return newScenes;
+                    });
+                }
             }
         });
     };

@@ -171,12 +171,15 @@ const AppContent: React.FC = () => {
 
             <main className="flex-1 relative w-full h-full overflow-hidden bg-slate-950">
                 {combinedError && (
-                    <div className="absolute top-4 right-4 z-[100] bg-red-500 text-white px-6 py-4 rounded shadow-2xl flex items-center gap-4 animate-in slide-in-from-top-4">
+                    <div className={`absolute top-4 right-4 z-[100] ${combinedError.toLowerCase().includes('limit') ? 'bg-indigo-600' : 'bg-red-500'} text-white px-6 py-4 rounded shadow-2xl flex items-center gap-4 animate-in slide-in-from-top-4 backdrop-blur-md`}>
                         <AlertCircle className="w-5 h-5" />
-                        {combinedError}
+                        <div className="flex flex-col">
+                            <span className="font-bold">{combinedError.toLowerCase().includes('limit') ? 'AI Trial Limit' : 'Error'}</span>
+                            <span className="text-sm opacity-90">{combinedError}</span>
+                        </div>
                         <button
                             onClick={() => { setProcessingError(null); setRecorderError(null); }}
-                            className="ml-2 opacity-50 hover:opacity-100"
+                            className="ml-2 opacity-50 hover:opacity-100 p-1"
                         >
                             ✕
                         </button>

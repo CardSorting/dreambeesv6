@@ -81,15 +81,30 @@ self.onmessage = (e: MessageEvent<WorkerMessage<WorkerMessageType>>) => {
     switch (type) {
         case 'INIT':
             {
-                const p = payload as any; // Type assertion helper due to union
+                const p = payload as any;
                 canvas = p.canvas;
-                width = p.width;
-                height = p.height;
-                dpr = p.dpr;
-                if (canvas) {
-                    ctx = canvas.getContext('2d', { alpha: false }) as OffscreenCanvasRenderingContext2D;
-                    engine = new VisualizerEngine();
-                    requestAnimationFrame(loop);
+                // Defensive: Ensure valid defaults
+                width = p.width > 0 ? p.width : 1920;
+                height = p.height > 0 ? p.height : 1080;
+                dpr = p.dpr > 0 ? p.dpr : 1;
+
+                if (canvas && typeof canvas.getContext === 'function') {
+                    try {
+                        // CRITICAL FIX: Ensure internal socket/buffer matches requested size
+                        const w = Math.floor(width * dpr);
+                        const h = Math.floor(height * dpr);
+                        canvas.width = w;
+                        canvas.height = h;
+
+                        ctx = canvas.getContext('2d', { alpha: false }) as OffscreenCanvasRenderingContext2D;
+                        if (!ctx) throw new Error("Failed to get 2D context");
+
+                        engine = new VisualizerEngine();
+                        requestAnimationFrame(loop);
+                    } catch (err) {
+                        console.error('VisualizerWorker: Init failed', err);
+                        // Send error back to main thread if needed (requires new message type)
+                    }
                 }
             }
             break;
@@ -97,9 +112,28 @@ self.onmessage = (e: MessageEvent<WorkerMessage<WorkerMessageType>>) => {
         case 'RESIZE':
             {
                 const p = payload as any;
-                width = p.width;
-                height = p.height;
-                dpr = p.dpr;
+                // Defensive processing
+                const newW = p.width > 0 ? p.width : width;
+                const newH = p.height > 0 ? p.height : height;
+                const newDpr = p.dpr > 0 ? p.dpr : dpr;
+
+                width = newW;
+                height = newH;
+                dpr = newDpr;
+
+                // CRITICAL FIX: Resize the offscreen canvas buffer
+                if (canvas) {
+                    try {
+                        const w = Math.floor(width * dpr);
+                        const h = Math.floor(height * dpr);
+                        if (canvas.width !== w || canvas.height !== h) {
+                            canvas.width = w;
+                            canvas.height = h;
+                        }
+                    } catch (err) {
+                        console.error('VisualizerWorker: Resize failed', err);
+                    }
+                }
             }
             break;
 

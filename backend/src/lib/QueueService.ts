@@ -33,6 +33,7 @@ export class InMemoryQueue<T> extends EventEmitter {
     private config: Required<QueueConfig>;
     private handler: TaskHandler<T>;
     private isShuttingDown = false;
+    private isPaused = false;
 
     constructor(handler: TaskHandler<T>, config: QueueConfig = {}) {
         super();
@@ -73,21 +74,39 @@ export class InMemoryQueue<T> extends EventEmitter {
      */
     public shutdown() {
         this.isShuttingDown = true;
-        // Clear waiting queue to prevent new work? 
-        // User constraint: "Process restarts may lose queued tasks".
-        // But for graceful shutdown, we typically want to finish what's running.
-        // We will keep the queue intact but not accept new adds.
-        // If the process dies, they die.
+    }
+
+    /**
+     * Clear all pending tasks.
+     */
+    public clear() {
+        this.queue = [];
+        this.emit('drain');
+    }
+
+    /**
+     * Pause task processing.
+     */
+    public pause() {
+        this.isPaused = true;
+    }
+
+    /**
+     * Resume task processing.
+     */
+    public resume() {
+        this.isPaused = false;
+        this.process();
     }
 
     private process() {
         if (this.isShuttingDown && this.queue.length === 0) return;
 
         while (
+            !this.isPaused &&
             this.activeCount < this.config.concurrency &&
             this.queue.length > 0 &&
-            !this.isShuttingDown // Optionally stop processing queued items on shutdown? 
-            // Usually we want to drain. Let's process.
+            !this.isShuttingDown
         ) {
             const task = this.queue.shift();
             if (task) {
@@ -134,7 +153,8 @@ export class InMemoryQueue<T> extends EventEmitter {
         return {
             queued: this.queue.length,
             active: this.activeCount,
-            isShuttingDown: this.isShuttingDown
+            isShuttingDown: this.isShuttingDown,
+            isPaused: this.isPaused
         };
     }
 }
