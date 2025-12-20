@@ -331,48 +331,134 @@ export class VisualizerEngine {
                 const totalHeight = wrapped.lines.length * lineHeight;
                 const topY = -(totalHeight / 2) + (lineHeight / 2);
 
-                // Shadows - Expensive but needed for "World Class" look.
+                // Define the highlight progress for each letter or word
+                // We'll use a clipping approach for the "filling" effect
+
+                // 1. Draw Background (Dark/Stroke)
                 ctx.shadowColor = 'rgba(0,0,0,0.5)';
                 ctx.shadowBlur = 10;
                 ctx.shadowOffsetY = 4;
 
-                ctx.lineWidth = 8;
+                ctx.lineWidth = 10;
                 ctx.strokeStyle = 'rgba(0,0,0, 0.8)';
                 ctx.lineJoin = 'round';
-                ctx.miterLimit = 2;
+                ctx.stroke(); // Placeholder if needed? No, we need per-line stroke
 
-                // Batch strokes
-                wrapped.lines.forEach((l, idx) => {
+                wrapped.lines.forEach((wl, idx) => {
                     const ly = topY + (idx * lineHeight);
-                    ctx.strokeText(l.text, 0, ly);
+                    ctx.strokeText(wl.text, 0, ly);
+
+                    // Base dim text
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.fillText(wl.text, 0, ly);
                 });
 
-                ctx.shadowColor = 'rgba(255, 180, 50, 0.4)';
-                ctx.shadowBlur = 30 * bassScale;
-                ctx.shadowOffsetY = 0;
+                // 2. Draw Active Highlight (Clipped)
+                ctx.save();
 
-                const gradient = ctx.createLinearGradient(-maxTextWidth / 2, topY - lineHeight, maxTextWidth / 2, topY + totalHeight + lineHeight);
+                // Calculate progress within the line
+                const nextLine = lyrics[i + 1];
+                const lineDuration = nextLine ? nextLine.time - line.time : 5;
+                const lineProgress = Math.min(1, Math.max(0, (t - line.time) / lineDuration));
 
-                if (state.concept?.palette && state.concept.palette.length >= 3) {
-                    const palette = state.concept.palette;
-                    gradient.addColorStop(0.0, palette[0]);
-                    gradient.addColorStop(0.5, palette[1]);
-                    gradient.addColorStop(1.0, palette[2]);
+                // If we have word timing, we can be much more precise
+                let highlightWidth = 0;
+                if (line.words && line.words.length > 0) {
+                    // Find which word we are on
+                    const currentWordIdx = line.words.findIndex((w, wi, arr) => {
+                        const nw = arr[wi + 1];
+                        return t >= w.time && (!nw || t < nw.time);
+                    });
+
+                    if (currentWordIdx >= 0) {
+                        const cw = line.words[currentWordIdx];
+                        const nw = line.words[currentWordIdx + 1];
+                        const wordDuration = nw ? nw.time - cw.time : (line.time + lineDuration - cw.time);
+                        const wordProgress = Math.min(1, Math.max(0, (t - cw.time) / wordDuration));
+
+                        // Calculate total width of previous words + progress in current word
+                        // This is tricky with wrapped lines. Let's simplify: 
+                        // Highlight the words that have already passed.
+
+                        const gradient = ctx.createLinearGradient(-maxTextWidth / 2, 0, maxTextWidth / 2, 0);
+                        if (state.concept?.palette && state.concept.palette.length >= 3) {
+                            const p = state.concept.palette;
+                            gradient.addColorStop(0, p[0]);
+                            gradient.addColorStop(0.5, p[1]);
+                            gradient.addColorStop(1, p[2]);
+                        } else {
+                            gradient.addColorStop(0, '#FFF5C3');
+                            gradient.addColorStop(0.5, '#FDC830');
+                            gradient.addColorStop(1, '#F37335');
+                        }
+                        ctx.fillStyle = gradient;
+
+                        let currentTextIndex = 0;
+                        wrapped.lines.forEach((wl, lIdx) => {
+                            const ly = topY + (lIdx * lineHeight);
+                            const lineWords = wl.text.split(/\s+/).filter(Boolean);
+                            let xOffset = -ctx.measureText(wl.text).width / 2;
+
+                            lineWords.forEach(word => {
+                                // Find this word in the line.words array
+                                // This is a bit fragile if words repeat, but okay for visualizer
+                                const wordInfo = line.words?.find((w, wi) => wi >= currentTextIndex && w.text.toLowerCase().includes(word.toLowerCase()));
+
+                                if (wordInfo) {
+                                    const isPassed = t >= wordInfo.time;
+                                    const isCurrent = currentWordIdx >= 0 && line.words?.[currentWordIdx] === wordInfo;
+
+                                    if (isPassed) {
+                                        ctx.save();
+                                        if (isCurrent) {
+                                            // Progressive highlight for the current word
+                                            const wWidth = ctx.measureText(word).width;
+                                            const nw = line.words?.[currentWordIdx + 1];
+                                            const wDur = nw ? nw.time - wordInfo.time : 0.5;
+                                            const wProg = Math.min(1, (t - wordInfo.time) / wDur);
+
+                                            ctx.beginPath();
+                                            ctx.rect(xOffset, ly - lineHeight / 2, wWidth * wProg, lineHeight);
+                                            ctx.clip();
+                                        }
+                                        ctx.fillText(word, xOffset + ctx.measureText(word).width / 2, ly); // Use center alignment compensation
+                                        ctx.restore();
+                                    }
+                                    currentTextIndex++;
+                                }
+                                xOffset += ctx.measureText(word + " ").width;
+                            });
+                        });
+                    }
                 } else {
-                    gradient.addColorStop(0.0, '#FFEFBA');
-                    gradient.addColorStop(0.2, '#FFFFFF');
-                    gradient.addColorStop(0.4, '#FDC830');
-                    gradient.addColorStop(0.6, '#F37335');
-                    gradient.addColorStop(0.8, '#FDC830');
-                    gradient.addColorStop(1.0, '#FFF5C3');
+                    // Fallback to simple line-based linear clip if no word timing
+                    const clipWidth = maxTextWidth * lineProgress;
+                    ctx.beginPath();
+                    ctx.rect(-maxTextWidth / 2, -dh, maxTextWidth * lineProgress, dh * 2);
+                    ctx.clip();
+
+                    const gradient = ctx.createLinearGradient(-maxTextWidth / 2, topY - lineHeight, maxTextWidth / 2, topY + totalHeight + lineHeight);
+                    if (state.concept?.palette && state.concept.palette.length >= 3) {
+                        const palette = state.concept.palette;
+                        gradient.addColorStop(0.0, palette[0]);
+                        gradient.addColorStop(0.5, palette[1]);
+                        gradient.addColorStop(1.0, palette[2]);
+                    } else {
+                        gradient.addColorStop(0.0, '#FFEFBA');
+                        gradient.addColorStop(0.2, '#FFFFFF');
+                        gradient.addColorStop(0.4, '#FDC830');
+                        gradient.addColorStop(0.6, '#F37335');
+                        gradient.addColorStop(0.8, '#FDC830');
+                        gradient.addColorStop(1.0, '#FFF5C3');
+                    }
+                    ctx.fillStyle = gradient;
+
+                    wrapped.lines.forEach((wl, idx) => {
+                        const ly = topY + (idx * lineHeight);
+                        ctx.fillText(wl.text, 0, ly);
+                    });
                 }
-
-                ctx.fillStyle = gradient;
-
-                wrapped.lines.forEach((l, idx) => {
-                    const ly = topY + (idx * lineHeight);
-                    ctx.fillText(l.text, 0, ly);
-                });
+                ctx.restore();
 
             } else {
                 const dist = Math.abs(offset);

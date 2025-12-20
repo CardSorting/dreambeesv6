@@ -3,10 +3,16 @@ export type AspectRatio = '16:9' | '9:16';
 export type AppStep = 'upload' | 'processing' | 'studio' | 'export';
 export type AppView = 'feed' | 'discovery' | 'profile' | 'create' | 'pricing';
 
+export interface LyricWord {
+  text: string;
+  time: number; // Absolute time in seconds when this word starts
+}
+
 export interface LyricLine {
   id?: string;
   time: number; // Time in seconds
   text: string;
+  words?: LyricWord[];
 }
 
 export interface ProjectConcept {
