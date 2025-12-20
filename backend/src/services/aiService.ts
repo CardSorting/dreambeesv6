@@ -68,20 +68,21 @@ class AiService {
     }
 
     private async generateLrcInternal(audioBase64: string | null, audioUrl: string | null, mimeType: string, songDuration?: number): Promise<string> {
-        const data = audioUrl ? await this.fetchAudioAsBase64(audioUrl) : audioBase64;
-        if (!data) throw AppError.badRequest("Audio data is required");
-
-        const cleanBase64 = data.includes(',') ? data.split(',')[1] : data;
-        const audioFormat = mimeType?.split('/')[1] === 'mpeg' ? 'mp3' : (mimeType?.split('/')[1] || 'mp3');
-
-        try {
-            // Use Deepgram for high-precision, word-level timestamps
-            return await deepgramService.generateLrc(cleanBase64, mimeType);
-
-        } catch (error: any) {
-            logger.error("Deepgram LRC generation failed", { error });
-            throw AppError.internal("Failed to generate lyrics transcript");
+        // Prefer URL-based transcription if available to avoid base64 overhead/limits
+        if (audioUrl) {
+            try {
+                return await deepgramService.generateLrc({ url: audioUrl });
+            } catch (error) {
+                logger.warn("Deepgram URL transcription failed, falling back to base64", { error });
+            }
         }
+
+        const data = audioBase64 || (audioUrl ? await this.fetchAudioAsBase64(audioUrl) : null);
+        if (!data) throw AppError.badRequest("Audio data is required");
+        const cleanBase64 = data.includes(',') ? data.split(',')[1] : data;
+
+        // Use Deepgram for high-precision, word-level timestamps
+        return await deepgramService.generateLrc({ base64: cleanBase64, mimeType });
     }
 
     private async fetchAudioAsBase64(url: string): Promise<string> {

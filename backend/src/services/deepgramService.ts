@@ -27,21 +27,37 @@ export class DeepgramService {
         this.deepgram = createClient(apiKey || "");
     }
 
-    async generateLrc(audioBase64: string, mimeType: string): Promise<string> {
+    async generateLrc(input: { url?: string; base64?: string; mimeType?: string }): Promise<string> {
         try {
-            // Convert base64 to buffer
-            const buffer = Buffer.from(audioBase64, "base64");
+            let result, error;
 
-            const { result, error } = await this.deepgram.listen.prerecorded.transcribeFile(
-                buffer,
-                {
-                    mimetype: mimeType,
-                    model: "nova-2",
-                    smart_format: true,
-                    utterances: true,
-                    punctuate: true,
-                }
-            );
+            if (input.url) {
+                // transcription via URL (preferred for long files)
+                ({ result, error } = await this.deepgram.listen.prerecorded.transcribeUrl(
+                    { url: input.url },
+                    {
+                        model: "nova-2",
+                        smart_format: true,
+                        utterances: true,
+                        punctuate: true,
+                    }
+                ));
+            } else if (input.base64 && input.mimeType) {
+                // fallback to base64
+                const buffer = Buffer.from(input.base64, "base64");
+                ({ result, error } = await this.deepgram.listen.prerecorded.transcribeFile(
+                    buffer,
+                    {
+                        mimetype: input.mimeType,
+                        model: "nova-2",
+                        smart_format: true,
+                        utterances: true,
+                        punctuate: true,
+                    }
+                ));
+            } else {
+                throw new Error("Either 'url' or 'base64' + 'mimeType' must be provided");
+            }
 
             if (error) {
                 logger.error("Deepgram API error", { error });
