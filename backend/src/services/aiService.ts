@@ -118,41 +118,78 @@ class AiService {
 
         const styleConfig = STYLE_CINEMATOGRAPHY[style] || STYLE_CINEMATOGRAPHY["Cinematic"];
 
-        // 1. Transcribe
-        let transcript = "";
+        // 1. Transcribe to LRC for timing
+        let lrcContent = "";
         try {
-            transcript = await deepgramService.transcribe(data, mimeType || 'audio/mp3');
+            lrcContent = await deepgramService.transcribeToLrc(data, mimeType || 'audio/mp3');
         } catch (error) {
-            logger.error("Failed to transcribe audio for storyboard", { error });
+            logger.error("Failed to transcribe audio to LRC for storyboard", { error });
             throw new AppError("Failed to transcribe audio for context.", 500);
         }
 
-        // 2. Generate Storyboard
+        // 2. Generate Storyboard with Multimodal Analysis
         try {
+            // Clean base64 data (strip prefix if present)
+            const cleanBase64 = data.includes(',') ? data.split(',')[1] : data;
+            const audioFormat = mimeType?.split('/')[1] === 'mpeg' ? 'mp3' : (mimeType?.split('/')[1] || 'mp3');
+
             const prompt = `
-            DIRECTOR PROMPT:
-            Style: ${style}
-            Genre: ${genre}
-            Cinematography Specs: ${styleConfig}
+            SYSTEM ROLE:
+            You are a Visionary Auteur and Cinematographer. Your goal is to capture the SOUL and SUBTEXT of this music. You don't just illustrate lyrics; you create VISUAL POETRY and SYMBOLIC NARRATIVES.
 
-            Audio Transcript:
-            "${transcript}"
+            DIRECTOR'S WORKFLOW:
+            Phase 1: The Emotional Core
+            Identify the deep emotional frequency of this song. Define:
+            - VISUAL METAPHOR: A recurring symbolic image (e.g., "A bird made of glass", "A city drowning in slow-motion ink").
+            - TACTILE STYLE: Focus on organic imperfections—film grain, dust motes, soft light leaks, and high-quality textures (worn wood, damp velvet, human skin).
+            - DEPTH STRATEGY: Every scene must have LAYERED composition (Foreground framing, Midground subject, Atmospheric background).
 
-            Instructions:
-            Create a music video storyboard based on the lyrics/transcript above.
-            Return ONLY a raw JSON array (no markdown code blocks) of scenes. 
-            Each scene object must have:
-            - time (number): approximate start time in seconds
-            - description (string): detailed visual description of the scene
-            - prompt (string): a high-quality image generation prompt for the scene matching the style
+            Phase 2: Soulful Storytelling
+            Create a storyboard using LRC timestamps.
+            DIRECTIVES FOR DEPTH & LIFE:
+            1. SYMBOLISM OVER LITERALISM: If lyrics mention "heartbreak", don't show a broken heart; show "a single wilting flower in a desert of salt".
+            2. HUMANITY & INTIMACY: Focus on micro-moments—a trembling lip, a reflection in a raindrop, hands touching a rough wall. 
+            3. ORGANIC MOVEMENT: Describe "hand-held" jitter, slow-drifting particles, and natural light shifts to make the images feel "lived-in".
 
-            The output must be a valid JSON array.
+            Phase 3: Final Output JSON Structure
+            {
+               "concept": {
+                 "emotionalCore": "string (the subtext found in audio/lyrics)",
+                 "visualMetaphor": "string (the recurring symbol)",
+                 "palette": ["#hex", "#hex", "#hex"],
+                 "setting": "string (a deep, atmospheric world description)"
+               },
+               "scenes": [
+                 {
+                   "time": number (seconds from [mm:ss.xx]), 
+                   "description": "Cinematic and soulful description. Include foreground/midground/background details.",
+                   "prompt": "EVOCATIVE prompt. Include terms like 'tactile texture', 'organic film grain', 'cinematic depth of field', and '${styleConfig}'. Focus on MOOD and SOUL.",
+                   "intensity": number (0.0 - 1.0),
+                   "motion": "string (subtle-drift, breathing-camera, hand-held-jitter, slow-dolly-in, orbital-float, static-depth)"
+                 }
+               ]
+            }
+
+            CRITICAL DIRECTIVE:
+            Give these visuals BONES and HEART. Avoid digital perfection. Seek the beauty in the imperfect, the symbolic, and the deeply human.
             `;
 
             const stream = await this.openrouter.chat.send({
-                model: "xiaomi/mimo-v2-flash:free",
+                model: "google/gemini-3-flash-preview",
                 messages: [
-                    { role: "user", content: prompt }
+                    {
+                        role: "user",
+                        content: [
+                            { type: "text", text: prompt },
+                            {
+                                type: "input_audio",
+                                inputAudio: {
+                                    data: cleanBase64,
+                                    format: audioFormat as any
+                                }
+                            }
+                        ]
+                    }
                 ],
                 stream: true,
                 streamOptions: {
@@ -170,7 +207,8 @@ class AiService {
             }
 
             const cleanJson = fullContent.replace(/```json/g, '').replace(/```/g, '').trim();
-            const scenes = JSON.parse(cleanJson);
+            const result = JSON.parse(cleanJson);
+            const scenes = result.scenes || result; // Handle both direct array and object-wrapped
 
             // Background Pre-generation
             if (Array.isArray(scenes)) {
@@ -185,7 +223,7 @@ class AiService {
                 });
             }
 
-            return scenes;
+            return result; // Return the full object including concept
 
         } catch (e: any) {
             logger.error("Failed to generate storyboard via OpenRouter", { error: e.message || e });

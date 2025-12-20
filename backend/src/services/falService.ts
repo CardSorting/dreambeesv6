@@ -9,12 +9,14 @@ interface ImageSize {
     height: number;
 }
 
-const RATIO_MAP: Record<string, ImageSize> = {
-    "16:9": { width: 1280, height: 720 },
-    "9:16": { width: 720, height: 1280 },
-    "1:1": { width: 1024, height: 1024 },
-    "4:3": { width: 1024, height: 768 },
-    "3:4": { width: 768, height: 1024 }
+type FalImageSizeInput = "landscape_16_9" | "portrait_16_9" | "square_hd" | "landscape_4_3" | "portrait_4_3" | "square";
+
+const RATIO_TO_FAL_SIZE: Record<string, FalImageSizeInput> = {
+    "16:9": "landscape_16_9",
+    "9:16": "portrait_16_9",
+    "1:1": "square_hd",
+    "4:3": "landscape_4_3",
+    "3:4": "portrait_4_3"
 };
 
 const STORAGE_PATHS = {
@@ -41,8 +43,8 @@ export class FalService {
         });
     }
 
-    private getDimensions(aspectRatio: string = "16:9"): ImageSize {
-        return RATIO_MAP[aspectRatio] || RATIO_MAP["16:9"];
+    private getDimensions(aspectRatio: string = "16:9"): FalImageSizeInput {
+        return RATIO_TO_FAL_SIZE[aspectRatio] || RATIO_TO_FAL_SIZE["16:9"];
     }
 
     private generateDeterministicKey(prefix: string, content: string, extension: string): string {
@@ -106,13 +108,15 @@ export class FalService {
                     num_inference_steps: 4,
                     seed: Math.floor(Math.random() * 1000000),
                     enable_safety_checker: true,
-                    sync_mode: true
+                    sync_mode: false
                 },
                 logs: true
-            }) as unknown as FalImageResponse;
+            });
 
-            if (result.images && result.images.length > 0) {
-                const image = result.images[0];
+            const data = result.data as unknown as FalImageResponse;
+
+            if (data.images && data.images.length > 0) {
+                const image = data.images[0];
                 const dataUrl = image.url;
                 const contentType = image.content_type || 'image/png';
 
