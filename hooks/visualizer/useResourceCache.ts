@@ -8,9 +8,15 @@ const MAX_IMAGE_CACHE = 15;
  * World-Class Resource Cache for Visualizer
  * Manages preloading and caching of scene images using centralized utilities.
  */
-export const useResourceCache = (scenes: Scene[], currentTime: number, width: number) => {
+export const useResourceCache = (
+    scenes: Scene[],
+    currentTime: number,
+    width: number,
+    onBitmapLoaded?: (url: string, bitmap: ImageBitmap) => void,
+    onBitmapRemoved?: (url: string) => void
+) => {
     const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
-    const { loadImageAsBitmap, loadImage } = useImageLoader();
+    const { loadImage } = useImageLoader();
 
     // Adaptive Preloading Window
     useEffect(() => {
@@ -35,16 +41,16 @@ export const useResourceCache = (scenes: Scene[], currentTime: number, width: nu
             if (!imageCacheRef.current.has(url)) {
                 try {
                     // Load and cache locally
+                    // Note: We use the centralized loader to handle caching/deduplication
                     const img = await loadImage(url, { width });
+
                     if (!imageCacheRef.current.has(url)) { // Double check
                         imageCacheRef.current.set(url, img);
 
-                        // Generate bitmap for worker
-                        if ('createImageBitmap' in window) {
+                        // Generate bitmap for worker if callback provided
+                        if (onBitmapLoaded && 'createImageBitmap' in window) {
                             const bitmap = await createImageBitmap(img);
-                            window.dispatchEvent(new CustomEvent('visualizer-image-loaded', {
-                                detail: { url, bitmap }
-                            }));
+                            onBitmapLoaded(url, bitmap);
                         }
                     }
                 } catch (err) {
@@ -53,7 +59,7 @@ export const useResourceCache = (scenes: Scene[], currentTime: number, width: nu
             }
         });
 
-        // 3. Evict images outside the window (Aggressive cleanup for performance)
+        // 3. Evict images outside the window
         // We keep a small buffer of previous scenes (e.g., 1 previous) to avoid thrashing on seek
         const keepWindowStart = Math.max(0, currentSceneIndex - 1);
         const keepUrls = new Set<string>();
@@ -64,13 +70,13 @@ export const useResourceCache = (scenes: Scene[], currentTime: number, width: nu
         for (const [url, img] of imageCacheRef.current.entries()) {
             if (!keepUrls.has(url)) {
                 imageCacheRef.current.delete(url);
-                window.dispatchEvent(new CustomEvent('visualizer-image-removed', {
-                    detail: { url }
-                }));
+                if (onBitmapRemoved) {
+                    onBitmapRemoved(url);
+                }
             }
         }
 
-    }, [scenes, currentTime, width, loadImage]);
+    }, [scenes, currentTime, width, loadImage, onBitmapLoaded, onBitmapRemoved]);
 
     const getImage = useCallback((url: string) => {
         const img = imageCacheRef.current.get(url);

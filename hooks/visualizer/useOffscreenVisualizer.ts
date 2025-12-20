@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import { Scene, LyricLine } from '../../types';
+// Import worker using Vite's standardized syntax
+import VisualizerWorker from './visualizer.worker?worker';
 
 interface OffscreenParams {
     canvasRef: React.RefObject<HTMLCanvasElement>;
@@ -10,10 +12,8 @@ interface OffscreenParams {
     currentTime: number;
     analyser: AnalyserNode | null;
     watermarkText: string;
+    onFail?: () => void;
 }
-
-// Import worker using Vite's syntax
-import VisualizerWorker from './visualizer.worker?worker';
 
 export const isOffscreenSupported = () => typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function';
 
@@ -25,13 +25,33 @@ export const useOffscreenVisualizer = ({
     scenes,
     currentTime,
     analyser,
-    watermarkText
+    watermarkText,
+    onFail
 }: OffscreenParams) => {
     const workerRef = useRef<Worker | null>(null);
     const supported = isOffscreenSupported();
 
+    // Callbacks for direct communication to be used by resource cache
+    const addBitmap = useCallback((url: string, bitmap: ImageBitmap) => {
+        workerRef.current?.postMessage({
+            type: 'ADD_BITMAP',
+            payload: { url, bitmap }
+        }, [bitmap]); // Transfer ownership
+    }, []);
+
+    const removeBitmap = useCallback((url: string) => {
+        workerRef.current?.postMessage({
+            type: 'REMOVE_BITMAP',
+            payload: { url }
+        });
+    }, []);
+
+    // Initialize Worker
     useEffect(() => {
-        if (!supported || !canvasRef.current || workerRef.current) return;
+        if (!supported) return;
+
+        // Prevent double init or init if canvas is missing
+        if (!canvasRef.current || workerRef.current) return;
 
         try {
             const worker = new VisualizerWorker();
@@ -48,37 +68,18 @@ export const useOffscreenVisualizer = ({
                 }
             }, [offscreen]);
 
-            // Listener for bitmaps from useResourceCache (via custom event)
-            const handleImageLoaded = (e: any) => {
-                worker.postMessage({
-                    type: 'ADD_BITMAP',
-                    payload: { url: e.detail.url, bitmap: e.detail.bitmap }
-                }, [e.detail.bitmap]);
-            };
-
-            const handleImageRemoved = (e: any) => {
-                worker.postMessage({
-                    type: 'REMOVE_BITMAP',
-                    payload: { url: e.detail.url }
-                });
-            };
-
-            window.addEventListener('visualizer-image-loaded', handleImageLoaded);
-            window.addEventListener('visualizer-image-removed', handleImageRemoved);
-
             return () => {
-                window.removeEventListener('visualizer-image-loaded', handleImageLoaded);
-                window.removeEventListener('visualizer-image-removed', handleImageRemoved);
                 worker.terminate();
                 workerRef.current = null;
             };
         } catch (err) {
             console.warn("OffscreenCanvas worker failed to initialize:", err);
             workerRef.current = null;
+            if (onFail) onFail();
         }
-    }, []);
+    }, [supported]); // Run once on mount if supported
 
-    // Sync state changes
+    // Sync State Changes
     useEffect(() => {
         workerRef.current?.postMessage({
             type: 'SYNC',
@@ -86,7 +87,7 @@ export const useOffscreenVisualizer = ({
         });
     }, [lyrics, scenes, watermarkText, currentTime]);
 
-    // Handle resizing
+    // Handle Resizing
     useEffect(() => {
         workerRef.current?.postMessage({
             type: 'RESIZE',
@@ -94,20 +95,21 @@ export const useOffscreenVisualizer = ({
         });
     }, [width, height]);
 
-    // Fast stream for audio data
+    // Fast Stream for Audio Data
     useEffect(() => {
         if (!analyser || !workerRef.current) return;
 
-        let intervalId: any;
+        let intervalId: number;
         const data = new Uint8Array(analyser.frequencyBinCount);
 
         const streamAudio = () => {
             analyser.getByteFrequencyData(data);
-            // We don't want to transfer the buffer as we reuse it
+            // Post data to worker (cloned, not transferred, as we reuse buffer)
             workerRef.current?.postMessage({
                 type: 'AUDIO_DATA',
                 payload: data
-            });
+            }); // sending TypedArray copies it efficiently
+
             intervalId = requestAnimationFrame(streamAudio);
         };
 
@@ -115,5 +117,9 @@ export const useOffscreenVisualizer = ({
         return () => cancelAnimationFrame(intervalId);
     }, [analyser]);
 
-    return { isOffscreenActive: !!workerRef.current };
+    return {
+        isOffscreenActive: !!workerRef.current,
+        addBitmap,
+        removeBitmap
+    };
 };

@@ -37,11 +37,11 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
   const scenesRef = useRef(scenes);
   const analyserRef = useRef(analyser);
 
-  const { getImage } = useResourceCache(scenes, currentTime, width);
-  const offscreenSupported = isOffscreenSupported();
+  // State to track if we should try offscreen (starts true if supported, becomes false if it fails)
+  const [shouldTryOffscreen, setShouldTryOffscreen] = React.useState(isOffscreenSupported());
 
   // 1. Attempt OffscreenCanvas Rendering (World-Class Optimization)
-  const { isOffscreenActive } = useOffscreenVisualizer({
+  const { isOffscreenActive, addBitmap, removeBitmap } = useOffscreenVisualizer({
     canvasRef,
     width,
     height,
@@ -49,10 +49,18 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
     scenes,
     currentTime,
     analyser,
-    watermarkText
+    watermarkText,
+    onFail: () => {
+      console.warn("VisualizerCanvas: Worker initialization failed, falling back to main thread.");
+      setShouldTryOffscreen(false);
+    }
   });
 
-  // 2. Fallback Main-Thread Renderer (only if Offscreen is not active)
+  // Resource Cache with direct worker communication
+  const { getImage } = useResourceCache(scenes, currentTime, width, addBitmap, removeBitmap);
+
+  // 2. Fallback Main-Thread Renderer
+  // Active if we decided NOT to use offscreen (unsupported or failed) OR strict checks fail
   useVisualizerRenderer({
     canvasRef: isOffscreenActive ? { current: null } : canvasRef,
     width,
@@ -64,7 +72,7 @@ const VisualizerCanvas = forwardRef<VisualizerHandle, VisualizerCanvasProps>(({
     audioRef,
     watermarkText,
     getImage,
-    isEnabled: !offscreenSupported
+    isEnabled: !shouldTryOffscreen
   });
 
   useImperativeHandle(ref, () => ({
